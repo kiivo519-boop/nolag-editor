@@ -72,7 +72,8 @@ jobs:
       - name: Put in the app's entry at Google
         env:
           GOOGLE_CLIENT: ${{ secrets.GOOGLE_CLIENT }}
-        run: if [ -n "$GOOGLE_CLIENT" ]; then printf '%s' "$GOOGLE_CLIENT" > shared/assets/google.txt; else echo "none yet, so this build has no sign-in"; fi
+          SIGN_SECRET: ${{ secrets.SIGN_SECRET }}
+        run: python3 tools/check_codes.py shared/assets
       - name: Build the APK
         env:
           SIGN_SECRET: ${{ secrets.SIGN_SECRET }}

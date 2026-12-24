@@ -1,18 +1,85 @@
 name: key check
 
-# Hands an installed app over from the test key to a private one, made up for this run, and looks at whether it keeps its files.
+# Looks at the repository secrets, saying only yes or no, and at an update from an older test build to one with the
+# owner's private key: whether it installs, keeps the projects and refuses test builds afterwards.
 on:
   workflow_dispatch:
     inputs:
-      commit:
-        description: A commit whose emulator build the speed test has kept
-        required: true
+      old:
+        description: Commit of the build that is on the phone; empty to look at the secrets only
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
-  check:
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Are they whole
+        env:
+          GOOGLE_CLIENT: ${{ secrets.GOOGLE_CLIENT }}
+          SIGN_SECRET: ${{ secrets.SIGN_SECRET }}
+        run: python3 tools/check_codes.py
+
+  build:
+    if: inputs.old != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - name: old
+            ref: ${{ inputs.old }}
+          - name: new
+            ref: ${{ github.sha }}
+    steps:
+      - id: made
+        uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: update-apk-${{ matrix.ref }}
+          lookup-only: true
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          submodules: recursive
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: third_party/skia
+          key: skia-x64-${{ hashFiles('tools/build_skia.sh', 'tools/build_gn.sh', 'tools/skia_sync.py', 'tools/skia-args.gn', 'tools/skia-patches/*.patch') }}
+          fail-on-cache-miss: true
+      - name: Build
+        if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          set +o pipefail
+          tools/sdk_install.sh "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.31.6" "ndk;30.0.16248370"
+          set -e
+          sudo apt-get install -y -q ninja-build > /dev/null
+          export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
+          python3 tools/brand.py
+          rm -rf third_party/whisper.cpp/models third_party/whisper.cpp/examples third_party/whisper.cpp/bindings
+          ./gradlew --no-daemon -PamAbi=x86_64 :app:assembleFossDebug
+          mkdir out && cp android/build/outputs/apk/foss/debug/*.apk out/${{ matrix.name }}.apk
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: out
+          key: update-apk-${{ matrix.ref }}
+
+  update:
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -20,33 +87,55 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: out
-          key: bench-apk-${{ inputs.commit }}
+          key: update-apk-${{ inputs.old }}
           fail-on-cache-miss: true
+      - run: mkdir apk && mv out/*.apk apk/old.apk
+      - uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: update-apk-${{ github.sha }}
+          fail-on-cache-miss: true
+      - run: mv out/*.apk apk/new.apk
+      - name: Sign them as the published ones are
+        env:
+          SIGN_SECRET: ${{ secrets.SIGN_SECRET }}
+        run: |
+          [ -n "$SIGN_SECRET" ] || { echo "no SIGN_SECRET"; exit 1; }
+          B=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$B/apksigner" sign --min-sdk-version 33 --ks signing/test.jks --ks-key-alias test --ks-pass pass:testbuild --key-pass pass:testbuild apk/old.apk
+          tools/sign_apk.sh "$PWD/apk/new.apk"
       - name: Update over the test build
         run: |
           set +e +o pipefail
-          B=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); echo "$B"
-          mv out/*.apk old.apk
-          "$B/apksigner" sign --min-sdk-version 33 --ks signing/test.jks --ks-key-alias test --ks-pass pass:testbuild --key-pass pass:testbuild old.apk
-          cp old.apk new.apk
-          export SIGN_SECRET=$(head -c 60 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)
-          echo "SIGN:"; tools/sign_apk.sh "$PWD/new.apk"; echo "signed: $?"
-          cp old.apk again.apk; tools/sign_apk.sh "$PWD/again.apk" | grep SHA-256
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y -q ffmpeg > /dev/null
           tools/sdk_install.sh "platform-tools" "emulator" "system-images;android-34;default;x86_64"
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n t -k "system-images;android-34;default;x86_64" > /dev/null
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n t -k "system-images;android-34;default;x86_64" -d pixel_6 > /dev/null
           emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
           timeout 240 adb wait-for-device
           for i in $(seq 60); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
-          echo "THE TEST BUILD:"; adb install old.apk
-          P=$(adb shell pm list packages | tr -d '\r' | grep -iE "motion|nolag" | head -1 | cut -d: -f2); echo "$P"
-          adb shell "run-as $P sh -c 'mkdir -p files/projects; echo kept > files/projects/mark.txt'"
-          echo "THE PRIVATE KEY OVER IT:"; adb install -r new.apk
-          echo "ITS FILE:"; adb shell run-as "$P" cat files/projects/mark.txt
-          echo "THE SAME KEY AGAIN:"; adb install -r again.apk
-          echo "THE TEST KEY AFTER THAT (must be refused):"; adb install -r old.apk
-          adb shell run-as "$P" cat files/projects/mark.txt
+          P=app.nolag.editor; mkdir -p shots
+          open() { adb shell am force-stop $P; adb shell am start -n $P/app.absentmotion.MainActivity --es onboarding done > /dev/null; sleep 25; adb exec-out screencap -p > shots/$1.png; }
+          version() { adb shell dumpsys package $P | grep -E "versionName|firstInstallTime|lastUpdateTime" | tr -s ' ' | tr '\n' ' '; echo; }
+          echo "THE OLD BUILD:"; adb install apk/old.apk; version
+          open old-empty
+          cat > project.xml <<'X'
+          <scene title="Kept project" width="1080" height="1920" fps="30" totalTime="3000" bgcolor="#ff202028"><shape id="1" label="box" startTime="0" endTime="2999" s=".rect" fillColor="#ffff5566"><transform><location value="540,960,0"/></transform><property name="size" type="vec2" value="430,430"/></shape></scene>
+          X
+          adb push project.xml /data/local/tmp/p.xml > /dev/null; adb shell chmod 644 /data/local/tmp/p.xml
+          adb shell "run-as $P sh -c 'mkdir -p files/projects && cp /data/local/tmp/p.xml files/projects/11111111-2222-3333-4444-555555555555.xml'"
+          open old-project
+          list() { adb shell run-as $P find files/projects files/settings* shared_prefs -type f -exec md5sum {} + 2>/dev/null | tr -d '\r' | sort -k2; }
+          list > before.txt; cat before.txt
+          echo "THE NEW ONE OVER IT:"; adb install -r apk/new.apk; version
+          list > after.txt; echo "the files are the same right after: $(diff before.txt after.txt > /dev/null && echo yes || echo NO)"
+          open new-project; echo "running: $(adb shell pidof $P)"
+          grep projects before.txt | cut -d' ' -f3 | while read f; do echo "still there: $(adb shell run-as $P ls "$f" < /dev/null)"; done
+          echo "THE NEW ONE AGAIN:"; adb install -r apk/new.apk
+          echo "THE OLD ONE AFTER THAT (must be refused):"; adb install -r apk/old.apk
+          adb logcat -d -s AndroidRuntime:E | tail -20
+          for f in shots/*.png; do echo "SHOT $f"; ffmpeg -v error -y -i $f -vf scale=360:-2 -q:v 5 /tmp/s.jpg && base64 -w0 /tmp/s.jpg; echo; done
           exit 0

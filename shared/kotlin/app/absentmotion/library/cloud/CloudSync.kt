@@ -290,7 +290,7 @@ object CloudSync {
         }
     }
 
-    private fun short(e: Throwable): String = if (e is CloudFailure) "Google ${e.code} ${e.reason}" else e.javaClass.simpleName
+    private fun short(e: Throwable): String = if (e is CloudFailure) "Google ${e.code} ${e.reason}" + (if (e.driveOff) ", the Google Drive API is off for this app at Google" else "") else e.javaClass.simpleName
 
     private fun tell(app: Context, news: CloudNews) {
         val text = when (news) {
