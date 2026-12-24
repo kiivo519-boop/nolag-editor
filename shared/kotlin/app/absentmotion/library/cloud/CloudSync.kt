@@ -46,7 +46,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 
-enum class CloudProblem { Offline, DriveFull, NoRoom, SignInAgain, Other }
+enum class CloudProblem { Offline, DriveFull, NoRoom, SignInAgain, DriveOff, Other }
 
 class CloudView(
     val signedIn: Boolean = false, val email: String = "", val signingIn: Boolean = false, val work: CloudWork = CloudWork.Idle,
@@ -155,7 +155,11 @@ object CloudSync {
             } catch (e: Exception) {
                 WorkLog.add("cloud: sign-in failed, ${short(e)}")
                 view = CloudView()
-                Toast.makeText(app, AppText.get(if (e is SignInRefused || e is java.net.SocketTimeoutException) R.string.cloud_sign_cancelled else R.string.cloud_sign_failed), Toast.LENGTH_LONG).show()
+                Toast.makeText(app, AppText.get(when {
+                    e is CloudFailure && e.driveOff -> R.string.cloud_state_drive_off
+                    e is SignInRefused || e is java.net.SocketTimeoutException -> R.string.cloud_sign_cancelled
+                    else -> R.string.cloud_sign_failed
+                }), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -265,6 +269,7 @@ object CloudSync {
                 val problem = when {
                     e is CloudFailure && e.signedOut -> CloudProblem.SignInAgain
                     e is CloudFailure && e.full -> CloudProblem.DriveFull
+                    e is CloudFailure && e.driveOff -> CloudProblem.DriveOff
                     e is CloudEngine.NoRoom -> CloudProblem.NoRoom
                     e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketException || e is java.net.SocketTimeoutException -> CloudProblem.Offline
                     else -> CloudProblem.Other

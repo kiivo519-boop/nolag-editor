@@ -11,6 +11,8 @@ import java.net.URLEncoder
 class CloudFailure(val code: Int, val reason: String) : IOException("Google answered $code $reason") {
     val full: Boolean get() = reason == "storageQuotaExceeded"
     val signedOut: Boolean get() = code == 401 || reason == "invalid_grant"
+    /** The owner has not turned the Drive interface on for the app's entry at Google. */
+    val driveOff: Boolean get() = reason == "accessNotConfigured" || reason == "SERVICE_DISABLED"
     val lost: Boolean get() = code == 404 || code == 410
 }
 

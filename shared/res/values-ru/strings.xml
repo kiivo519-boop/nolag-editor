@@ -3687,6 +3687,7 @@
     <string name="cloud_state_full">На твоём Google Диске закончилось место</string>
     <string name="cloud_state_room">На этом устройстве не хватает места</string>
     <string name="cloud_state_again">Google просит войти заново. Нажми на аккаунт</string>
+    <string name="cloud_state_drive_off">У Google для этого приложения ещё выключен Google Drive API. Включи его там и попробуй через пару минут</string>
     <string name="cloud_state_error">Что-то пошло не так. Скоро попробую ещё раз</string>
     <string name="cloud_mobile">Оригиналы через мобильный интернет</string>
     <string name="cloud_sync_now">Синхронизировать сейчас</string>

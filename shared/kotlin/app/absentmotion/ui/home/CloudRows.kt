@@ -62,6 +62,7 @@ private fun state(view: CloudView): String {
         CloudProblem.DriveFull -> stringResource(R.string.cloud_state_full)
         CloudProblem.NoRoom -> stringResource(R.string.cloud_state_room)
         CloudProblem.SignInAgain -> stringResource(R.string.cloud_state_again)
+        CloudProblem.DriveOff -> stringResource(R.string.cloud_state_drive_off)
         CloudProblem.Other -> stringResource(R.string.cloud_state_error)
         null -> when (view.work) {
             CloudWork.Projects -> stringResource(R.string.cloud_state_projects)

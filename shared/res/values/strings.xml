@@ -3634,6 +3634,7 @@
     <string name="cloud_state_full">Your Google Drive is full</string>
     <string name="cloud_state_room">Not enough storage on this device</string>
     <string name="cloud_state_again">Google asks you to sign in again. Tap your account</string>
+    <string name="cloud_state_drive_off">Google Drive API is still off for this app at Google. Turn it on there and try again in a few minutes</string>
     <string name="cloud_state_error">Something went wrong. Trying again soon</string>
     <string name="cloud_mobile">Originals over mobile data</string>
     <string name="cloud_sync_now">Sync now</string>

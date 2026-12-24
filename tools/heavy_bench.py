@@ -71,10 +71,22 @@ def main():
             adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "xml", DEVICE_DIR + "/heavy.xml",
                 "--ei", "bench", SECONDS - 1, "--ei", "benchwait", wait)
             until = time.time() + 150 + wait
+            stuck = time.time() + 45 if wait >= 60 else until
             log = ""
             while time.time() < until and '"phase":"play"' not in log:
                 time.sleep(2)
                 log = adb("logcat", "-d", "-s", "AMBench", "AMCache", "AMProxy", "AMVideo")
+                if time.time() > stuck and "background" not in log:
+                    stuck = until
+                    adb("root")
+                    time.sleep(3)
+                    pid = adb("shell", "pidof", PKG).strip()
+                    for again in range(2):
+                        print("    nothing prepared yet, the threads:")
+                        for part in adb("shell", "debuggerd", "-b", pid).split("\n\n"):
+                            if any(name in part for name in ("am-engine", "am-render", "Engine", "engine")) and "sysTid" in part:
+                                print("\n".join("      " + line[:200] for line in part.splitlines()[:45]), flush=True)
+                        time.sleep(4)
             if wait:
                 time.sleep(15)  # the round of preparation that the playing cut short reports itself
                 log = adb("logcat", "-d", "-s", "AMBench", "AMCache", "AMProxy", "AMVideo")
