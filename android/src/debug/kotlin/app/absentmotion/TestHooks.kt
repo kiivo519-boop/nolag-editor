@@ -266,7 +266,8 @@ internal object TestHooks {
         }
         intent.getStringExtra("bgremove")?.let { asset ->
             val runs = intent.getIntExtra("runs", 3).coerceAtLeast(1)
-            scope.launch(Dispatchers.IO) { checkBackgroundRemoval(activity, asset, runs) }
+            val taps = intent.getStringExtra("at")?.split(';')?.map { p -> p.split(',').let { it[0].toFloat() to it[1].toFloat() } }.orEmpty()
+            scope.launch(Dispatchers.IO) { checkBackgroundRemoval(activity, asset, runs, taps) }
         }
         if (intent.hasExtra("hqinstall") || intent.hasExtra("hqremove")) scope.launch(Dispatchers.IO) {
             intent.getStringExtra("hqinstall")?.let { installCutout(activity, File(it)) }
@@ -402,7 +403,7 @@ internal object TestHooks {
         Log.i("AMTest", "gifimport cancelled=${job.isCancelled} ms=${SystemClock.elapsedRealtime() - started} stopMs=${if (cancelMs > 0) SystemClock.elapsedRealtime() - cancelled else 0} layers=$before->${state.scene.layers.size} files=$files")
     }
 
-    private suspend fun checkBackgroundRemoval(activity: MainActivity, asset: String, runs: Int) {
+    private suspend fun checkBackgroundRemoval(activity: MainActivity, asset: String, runs: Int, taps: List<Pair<Float, Float>> = emptyList()) {
         try {
             val input = File(asset).takeIf { it.isFile } ?: File(activity.cacheDir, "bgremove-" + asset.substringAfterLast('/')).also { file ->
                 activity.assets.open(asset).use { source -> file.outputStream().use { source.copyTo(it) } }
@@ -412,7 +413,7 @@ internal object TestHooks {
             repeat(runs) {
                 output?.file?.delete()
                 val start = SystemClock.elapsedRealtime()
-                output = BackgroundRemoval.run(activity.applicationContext, Uri.fromFile(input).toString(), null, activity.engine.maxPictureSize()) { _, _ -> }
+                output = BackgroundRemoval.run(activity.applicationContext, Uri.fromFile(input).toString(), null, activity.engine.maxPictureSize(), app.absentmotion.ai.Cutout(keep = taps)) { _, _ -> }
                 times += SystemClock.elapsedRealtime() - start
             }
             val result = File(activity.getExternalFilesDir(null), "bgremove.png")

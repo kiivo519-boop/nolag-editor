@@ -40,6 +40,25 @@ def main():
             (out / ("%02d.png" % n)).write_bytes(shot)
             print("%02d %s frame %d" % (n, effect, frame), flush=True)
             n += 1
+    cutouts(out)
+
+
+def cutouts(out):
+    """Removes the background of a picture of two birds: by itself, with a tap on the right bird and with one on the left."""
+    adb("push", HERE / "two.jpg", DEVICE_DIR + "/two.jpg")
+    for name, at in (("auto", None), ("right", "0.76,0.85"), ("left", "0.27,0.85")):
+        adb("shell", "am", "force-stop", PKG)
+        adb("logcat", "-c")
+        adb("shell", "rm", "-f", DEVICE_DIR + "/bgremove.png")
+        adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "bgremove", DEVICE_DIR + "/two.jpg", "--ei", "runs", 1,
+            *(("--es", "at", "'%s'" % at) if at else ()))
+        log = ""
+        until = time.time() + 60
+        while time.time() < until and "bgremove " not in log:
+            time.sleep(2)
+            log = adb("logcat", "-d", "-s", "AMTest")
+        print("cutout %s: %s" % (name, " ".join(line[33:260] for line in log.splitlines() if "bgremove" in line) or "no answer"), flush=True)
+        adb("pull", DEVICE_DIR + "/bgremove.png", out / ("cutout-%s.png" % name))
 
 
 if __name__ == "__main__":
