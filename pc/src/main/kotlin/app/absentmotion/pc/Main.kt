@@ -90,7 +90,7 @@ fun main(args: Array<String>) {
         )
         val desk = remember { DeskAppState() }
         val scope = rememberCoroutineScope()
-        remember { desk.quitNow = { app.absentmotion.ui.home.UpdateInstall.rearm(); exitApplication() } }
+        remember { desk.quitNow = { scope.launch { app.absentmotion.library.cloud.CloudSync.finish(); app.absentmotion.ui.home.UpdateInstall.rearm(); exitApplication() } } }
         LaunchedEffect(desk.settings.discordStatus) { DiscordPresence.enable(desk.settings.discordStatus) }
         LaunchedEffect(desk.settings.dragPastEdge) { app.absentmotion.desk.DeskWrap.edges.on = desk.settings.dragPastEdge && app.absentmotion.platform.PlatformFeatures.dragPastEdge }
         LaunchedEffect(DeskOpen.raised.intValue) { if (DeskOpen.raised.intValue > 0) desk.hidden = false }

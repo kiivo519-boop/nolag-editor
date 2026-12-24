@@ -108,6 +108,7 @@ internal enum class SettingsSection(@StringRes val title: Int, @StringRes val su
     Projects(R.string.settings_group_projects, R.string.settings_summary_projects, "folder", Color(0xFFD98A0B)),
     Ai(R.string.settings_section_ai, R.string.settings_summary_ai, "ai", Color(0xFF8B5CF6)),
     Backup(R.string.settings_group_backup, R.string.settings_summary_backup, "backup", Color(0xFF6366F1)),
+    Cloud(R.string.cloud_title, R.string.cloud_summary, "backup", Color(0xFF2E7DF6)),
     Tools(R.string.home_tab_tools, R.string.settings_summary_tools, "tools", Color(0xFF0EA5A5)),
     Language(R.string.settings_language, 0, "globe", Color(0xFFE0508F)),
     Help(R.string.settings_help, R.string.settings_summary_help, "help", Color(0xFF64748B)),
@@ -231,8 +232,9 @@ private fun Main(
     settings: AppSettings, scroll: ScrollState, onOpen: (SettingsSection) -> Unit, onWhatsNew: () -> Unit,
     onAbout: () -> Unit, onCrashLogs: () -> Unit, onClose: () -> Unit,
 ) {
-    val primarySections = listOf(
+    val primarySections = listOfNotNull(
         SettingsSection.Editor, SettingsSection.Playback, SettingsSection.Projects, SettingsSection.Ai,
+        SettingsSection.Cloud.takeIf { app.absentmotion.library.cloud.CloudSync.available },
         SettingsSection.Backup, SettingsSection.Tools, SettingsSection.Language, SettingsSection.Help,
         SettingsSection.Advanced,
     )
@@ -395,6 +397,7 @@ private fun Page(
                 }
                 SettingsSection.Ai -> Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 6.dp)) { AiRows() } } }
                 SettingsSection.Backup -> Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 6.dp)) { BackupRows(settings, onRestored) } } }
+                SettingsSection.Cloud -> Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { CloudRows() } } }
                 SettingsSection.Help -> Appear(1) {
                     SettingsBubble {
                         Column(Modifier.padding(vertical = 4.dp)) {

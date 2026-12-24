@@ -2,6 +2,7 @@
 """Plays a short edit with heavy effects in a debug build on a device or emulator and prints the preview's speed."""
 import argparse
 import json
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -13,8 +14,12 @@ SECONDS = 6
 # The app's own folder: a folder that adb makes on the shared storage before the first start is closed to the app.
 DEVICE_DIR = "/data/data/%s/files/bench" % PKG
 STACKS = {
+    "tracks": ["blobtrack", "blobtrack"],
+    "aura": ["liveoutline", "fireaura"],
+    "looks": ["deepglow", "autoshake", "ascii"],
     "clean": [],
     "user": ["deepglow", "autoshake"],
+    "many": ["deepglow", "autoshake", "ascii", "blobtrack", "blobtrack", "liveoutline", "fireaura"],
     "heavy": ["autoshake", "glow", "directionalblur", "chromaticzoomblur", "turbulentdisplace", "rgbsplit"],
 }
 
@@ -51,7 +56,10 @@ def main():
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     perf_bench.LENGTH = SECONDS * 1000
-    make_video(args.work / "heavy.mp4", 1080, 1920, 30, "testsrc2")
+    make_video(args.work / "silent.mp4", 1080, 1920, 30, "testsrc2")
+    # With a sound, as clips have: play waits until it is open.
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(args.work / "silent.mp4"), "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000",
+                    "-c:v", "copy", "-c:a", "aac", "-shortest", str(args.work / "heavy.mp4")], check=True)
     put(args.work / "heavy.mp4", "heavy.mp4")
     for stack in args.stacks:
         for wait in args.waits:
@@ -63,10 +71,22 @@ def main():
             adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "xml", DEVICE_DIR + "/heavy.xml",
                 "--ei", "bench", SECONDS - 1, "--ei", "benchwait", wait)
             until = time.time() + 150 + wait
+            stuck = time.time() + 45 if wait >= 60 else until
             log = ""
             while time.time() < until and '"phase":"play"' not in log:
                 time.sleep(2)
                 log = adb("logcat", "-d", "-s", "AMBench", "AMCache", "AMProxy", "AMVideo")
+                if time.time() > stuck and "background" not in log:
+                    stuck = until
+                    adb("root")
+                    time.sleep(3)
+                    pid = adb("shell", "pidof", PKG).strip()
+                    for again in range(2):
+                        print("    nothing prepared yet, the threads:")
+                        for part in adb("shell", "debuggerd", "-b", pid).split("\n\n"):
+                            if any(name in part for name in ("am-engine", "am-render", "Engine", "engine")) and "sysTid" in part:
+                                print("\n".join("      " + line[:200] for line in part.splitlines()[:45]), flush=True)
+                        time.sleep(4)
             if wait:
                 time.sleep(15)  # the round of preparation that the playing cut short reports itself
                 log = adb("logcat", "-d", "-s", "AMBench", "AMCache", "AMProxy", "AMVideo")
@@ -82,15 +102,17 @@ def main():
                     args.label, stack, wait, r["phase"], r["previewFps"], r["renderP50"], r["renderP95"], r["distinct"], r["advanced"], r.get("prepared", 0)), flush=True)
                 print("    the interface: %d repaints in %.1f s, a repaint %.0f ms (p95 %.0f), of it drawing %.0f, sync %.0f, graphics %.0f" % (
                     r.get("uiFrames", 0), r["seconds"], *(r.get(k) or 0 for k in ("uiP50", "uiP95", "uiDrawP50", "uiSyncP50", "uiGpuP50"))), flush=True)
+            if found and not any(r["distinct"] for r in found):
+                pid = adb("shell", "pidof", PKG).strip()
+                print("    nothing shown:\n" + "\n".join("      " + line[6:240] for line in adb("logcat", "-d", "--pid=" + pid, "*:I").splitlines()[-60:]), flush=True)
             for line in adb("shell", "run-as", PKG, "cat", "files/worklog.txt").splitlines()[-14:]:
                 if any(word in line for word in ("played", "preparing", "closed at")):
-                    print("    log: " + line[:260], flush=True)
+                    print("    log: " + line[:300], flush=True)
             if wait == args.waits[-1]:
                 (args.work / ("%s-%s.png" % (args.label, stack))).write_bytes(screen())
 
 
 def screen():
-    import subprocess
     return subprocess.run(perf_bench.ADB + ["exec-out", "screencap", "-p"], capture_output=True).stdout
 
 

@@ -26,6 +26,9 @@ on:
       fps:
         description: The rate of the project that is played
         default: '30'
+      stack:
+        description: Which effects are played, a name from heavy_bench.py
+        default: user
       waits:
         description: How many seconds to prepare before playing, one run for each
         default: '0 12 60'
@@ -166,7 +169,7 @@ jobs:
           [ ${{ matrix.what }} = speed ] && for name in before after; do
             adb uninstall app.absentmotion > /dev/null || true
             adb install -g out/$name.apk
-            python3 tools/heavy_bench.py work --label $name --stacks user --fps ${{ inputs.fps }} --waits $([ $name = after ] && echo ${{ inputs.waits }} || echo 0) | tee -a results.txt
+            python3 tools/heavy_bench.py work --label $name --stacks ${{ inputs.stack }} --fps ${{ inputs.fps }} --waits $([ $name = after ] && echo ${{ inputs.waits }} || echo 0) | tee -a results.txt
           done
           cp work/*.png shots/ || true; touch results.txt
           if [ ${{ matrix.what }} = shots ]; then

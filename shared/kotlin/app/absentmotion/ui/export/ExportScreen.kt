@@ -646,6 +646,12 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
                         phase = Phase.Idle
                         return@launch
                     }
+                    val small = app.absentmotion.library.cloud.CloudSync.small(scene)
+                    if (small.isNotEmpty() && !ignoreMissing) {
+                        failure = Failure(R.string.cloud_small_title, txt(R.string.cloud_small_text, small.joinToString("\n")), txt(R.string.export_anyway), proceed = { start(true, aiReady) })
+                        phase = Phase.Idle
+                        return@launch
+                    }
                     if (chosen != ExportKind.Package) exported = scene.withMissing(missing.toSet())
                 }
                 val stageKey = if (chosen in StagedKinds && !DESK) withContext(Dispatchers.IO) {

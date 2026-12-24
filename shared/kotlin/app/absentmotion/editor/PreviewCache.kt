@@ -303,10 +303,13 @@ internal class HeavyFrames(last: Int, at: Int, fps: Int, private val all: Boolea
     private companion object { const val UNKNOWN: Byte = 0; const val LIGHT: Byte = 1; const val HEAVY: Byte = 2; const val SKIPPED: Byte = 3 }
 }
 
-/** Whether drawing is so slow that playing every third frame prepared looks better: [liveFps] as measured, or else [drawMs] a frame. */
+/**
+ * Whether drawing is so slow that playing every third frame prepared looks clearly better: [liveFps] as measured, or else [drawMs] a frame.
+ * Playing takes about two thirds of the time that a frame takes to prepare, as it need not wait for the picture to be read back.
+ */
 internal fun standInsHelp(fps: Int, liveFps: Double?, drawMs: Double?): Boolean {
-    val third = fps.coerceAtLeast(1) / HEAVY_STRIDE.toDouble()
-    return if (liveFps != null) liveFps < third else drawMs != null && 700.0 / drawMs.coerceAtLeast(0.1) < third
+    val slow = fps.coerceAtLeast(1) / HEAVY_STRIDE.toDouble() / 2
+    return if (liveFps != null) liveFps < slow else drawMs != null && 1400.0 / drawMs.coerceAtLeast(0.1) < slow
 }
 
 /** Counts the live frames that were drawn unseen under prepared ones, to have the videos running when those end. */
@@ -553,7 +556,7 @@ object PreviewCache {
 
     fun stopRushing() { rushing = false }
 
-    /** Drawing is slower than a third of the project's rate, so a prepared frame also stands in for the two after it. */
+    /** Drawing is slower than a sixth of the project's rate, so a prepared frame also stands in for the two after it. */
     var sparse by globalState { mutableStateOf(false) }
         private set
     private var livePace: Double? = null

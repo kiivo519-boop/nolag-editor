@@ -404,6 +404,9 @@ float want(float2 at) {
 TRACK_PEAK = TRACK_FIELD + """half4 main(float2 xy) {
     float c = cellSide();
     float2 cell = floor(xy / c);
+    // Only the middle of a cell is read later.
+    float2 off = abs(xy - (cell + 0.5) * c);
+    if (max(off.x, off.y) > 2.0) return half4(0.0, 0.0, 0.0, 1.0);
     float best = 0.0;
     float mean = 0.0;
     float2 at = float2(0.5);
@@ -420,6 +423,9 @@ TRACK_PEAK = TRACK_FIELD + """half4 main(float2 xy) {
 TRACK_SPOT = TRACK_FIELD + """half4 main(float2 xy) {
     float c = cellSide();
     float2 cell = floor(xy / c);
+    // Only the middle of a cell is read later.
+    float2 off = abs(xy - (cell + 0.5) * c);
+    if (max(off.x, off.y) > 2.0) return half4(0.0, 0.0, 0.0, 1.0);
     half4 mine = peak.eval((cell + 0.5) * c);
     float best = float(mine.b);
     float need = find > 1.5 ? mix(0.6, 0.06, clamp(sensitivity, 0.0, 1.0)) : mix(0.97, 0.3, clamp(sensitivity, 0.0, 1.0));
@@ -448,6 +454,63 @@ TRACK_SPOT = TRACK_FIELD + """half4 main(float2 xy) {
     wide = sqrt(max(wide / sum - mid * mid, 0.0));
     float2 to = clamp((at + mid - cell + 0.5) / 2.0, 0.0, 1.0);
     return half4(half(to.x), half(to.y), half(clamp(0.25 + 0.75 * clamp(max(wide.x, wide.y) * 2.6, 0.0, 1.0), 0.0, 1.0)), 1.0);
+}
+"""
+
+# Where a mark, a line or a label may be: everywhere else the last shader has nothing to do, and that is most of the picture.
+TRACK_NEAR = """float cellSide() { return max(min(size.x, size.y) / max(floor(density + 0.5), 1.0), 1.0); }
+float3 spotAt(float2 cell) {
+    if (cell.x < 0.0 || cell.y < 0.0) return float3(0.0);
+    half4 s = spot.eval((cell + 0.5) * cellSide());
+    return float3((cell + float2(s.rg) * 2.0 - 0.5) * cellSide() * 8.0, float(s.b));
+}
+float segment(float2 p, float2 a, float2 b) {
+    float2 d = b - a;
+    return length(p - a - d * clamp(dot(p - a, d) / max(dot(d, d), 0.001), 0.0, 1.0));
+}
+half4 main(float2 xy) {
+    float2 home = floor(xy / cellSide());
+    float c = cellSide() * 8.0;
+    float2 at = xy * 8.0;
+    float w = max(width, 0.5);
+    float h = max(textSize, 4.0);
+    float room = 8.0;
+    float pop = sync > 0.5 ? beat : 0.0;
+    float near = 1000.0;
+    for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
+        float2 cell = home + float2(float(x), float(y));
+        float3 s = spotAt(cell);
+        if (s.z < 0.1) continue;
+        float2 p = at - s.xy;
+        float r = s.z * 0.42 * c * max(scale, 0.0) * (1.0 + 0.35 * pop);
+        float2 q = abs(p);
+        float square = max(q.x, q.y);
+        float d = abs(square - r);
+        if (mark > 2.5) d = abs(length(p) - r);
+        else if (mark > 1.5) d = min(max(min(q.x, q.y), square - r * 1.5), abs(square - r * 0.35));
+        near = min(near, min(d - w * 0.5, length(p) - w * 1.1));
+        if (text > 0.5) {
+            float top = -r - w * 1.5 - h;
+            if (s.y + top < 0.0) top = r + w * 1.5;
+            float left = clamp(s.x - r, 2.0, max(size.x * 8.0 - h * 10.6, 2.0)) - s.x;
+            float2 box = float2(h * 10.4, h) * 0.5;
+            float2 off = abs(p - float2(left, top) - box) - box;
+            near = min(near, max(off.x, off.y));
+        }
+        if (lines > 0.5) {
+            float3 e = spotAt(cell + float2(1.0, 0.0));
+            float3 g = spotAt(cell + float2(0.0, 1.0));
+            if (e.z > 0.1) near = min(near, segment(at, s.xy, e.xy) - w * 0.3);
+            if (g.z > 0.1) near = min(near, segment(at, s.xy, g.xy) - w * 0.3);
+            if (lines > 1.5) {
+                e = spotAt(cell + float2(1.0, 1.0));
+                g = spotAt(cell + float2(-1.0, 1.0));
+                if (e.z > 0.1) near = min(near, segment(at, s.xy, e.xy) - w * 0.3);
+                if (g.z > 0.1) near = min(near, segment(at, s.xy, g.xy) - w * 0.3);
+            }
+        }
+    }
+    return half4(half(step(near, room)), 0.0, 0.0, 1.0);
 }
 """
 
@@ -499,6 +562,7 @@ half4 main(float2 xy) {
     float pop = 0.0;
     if (sync > 0.5) { pop = beat; show *= 0.25 + 0.75 * beat; }
     if (show < 0.004) return src;
+    if (float(near.eval(xy).r) < 0.004) return only > 0.5 ? half4(0.0) : src;
     float c = cellSide();
     float2 home = floor(xy / c);
     float ink = 0.0;
@@ -524,7 +588,7 @@ half4 main(float2 xy) {
             float top = -r - w * 1.5 - h;
             if (s.y + top < 0.0) top = r + w * 1.5;
             float left = clamp(s.x - r, 2.0, max(size.x - h * 10.6, 2.0)) - s.x;
-            ink = max(ink, label(p - float2(left, top), clamp(floor(s.xy), 0.0, 9999.0), h));
+            ink = max(ink, label(p - float2(left, top), clamp(floor(s.xy / max(drawn, 0.01)), 0.0, 9999.0), h));
         }
         if (lines > 0.5) {
             float3 e = spotAt(cell + float2(1.0, 0.0));

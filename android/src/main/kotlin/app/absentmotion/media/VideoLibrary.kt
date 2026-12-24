@@ -257,6 +257,19 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         }
     }
 
+    /** Closes the videos of the preview but remembers what it showed, for [retry] to open them again. */
+    fun rest(): Job = scope.launch {
+        lock.withLock {
+            if (holds.held) return@withLock
+            // The engine still has their last pictures, so the preview can be drawn with them at once afterwards.
+            val stamps = installed.toMap()
+            sessions.values.forEach { it.close() }
+            sessions.clear()
+            clearSpareDecoders()
+            installed.putAll(stamps)
+        }
+    }
+
     fun hold(active: Boolean = false): Job {
         val others = holds.hold(active)
         VideoProxies.paused = true

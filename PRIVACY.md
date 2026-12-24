@@ -43,6 +43,8 @@ The app asks for the internet permission for these things only:
 
 **Send between devices** moves a project straight from one of your devices to another over your own Wi-Fi, only while you use it. The two devices connect to each other directly on the local network, nothing goes through the internet, and the transfer is encrypted with a one-time key from the QR code.
 
+**Google Drive** works only if you sign in with Google in the settings. The projects you then edit, and the files they use, are kept in a folder of your own Google Drive and come from there to your other devices. The app can see only the files it made in your Drive. It sends nothing to anyone else, and signing out ends its access.
+
 Nothing else is sent anywhere. Background removal uses an offline model that is part of the app, so nothing is downloaded or
 sent for it. Text to speech uses the voices already installed on your device and works offline.
 

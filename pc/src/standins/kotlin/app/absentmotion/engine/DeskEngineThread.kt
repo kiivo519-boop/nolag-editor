@@ -110,6 +110,9 @@ class EngineThread(private val background: Int, private val context: Context? = 
     val rendered = renderedView.asStateFlow()
     @Volatile var renders = 0L
         private set
+    @Volatile var moments = 0L
+        private set
+    private var lastMoment = -1
     var frame by mutableStateOf<ImageBitmap?>(null)
         private set
 
@@ -663,6 +666,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
                         shownCurrent = target
                     }
                     renders++
+                    if (v.timeMs != lastMoment) { lastMoment = v.timeMs; moments++ }
                     renderedView.value = RenderedView(serial, v.timeMs)
                 } else {
                     target.close()

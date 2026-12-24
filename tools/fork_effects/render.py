@@ -17,11 +17,15 @@ def cut():
     return im,a
 def rgba(im,a): return np.dstack([im,a])
 def toimg(arr): return skia.Image.fromarray(arr,colorType=skia.kRGBA_8888_ColorType,)
-def run(name,src,over={},time=1.0,beat=0.0,beatTime=1.0,beatIndex=2,scale=1.0):
+def run(name,src,over={},time=1.0,beat=0.0,beatTime=1.0,beatIndex=2,drawn=1.0):
     d=json.load(open(P/f'{name}.json')); h,w=src.shape[:2]
     vals={p['id']:p['default'] for p in d['params']}; vals.update(over)
     kinds={p['id']:p['type'] for p in d['params']}
     auto={'time':time,'beat':beat,'beatTime':beatTime,'beatIndex':beatIndex,'cycles':time*vals.get('frequency',1)}
+    auto['drawn']=drawn
+    if drawn!=1:
+        for q in d['params']:
+            if q.get('unit')=='px': vals[q['id']]*=drawn
     pre=src.astype(np.float32); pre[...,:3]*=pre[...,3:]/255
     img=toimg(src)
     bufs={'image':(img,1)}
@@ -40,11 +44,12 @@ def run(name,src,over={},time=1.0,beat=0.0,beatTime=1.0,beatIndex=2,scale=1.0):
             elif q:
                 c=vals[n].lstrip('#'); c=[int(c[i:i+2],16)/255 for i in (0,2,4)]; b.setUniform(n,skia.V4(*c,1))
             else: b.setUniform(n,float(auto[n] if n in auto and n not in kinds else vals[n]))
-        W,H=max(1,-(-w//down)),max(1,-(-h//down))
+        W,H=max(1,int(-(-w//down))),max(1,int(-(-h//down)))
         sf=skia.Surface.MakeRaster(skia.ImageInfo.Make(W,H,skia.kRGBA_8888_ColorType,skia.kPremul_AlphaType))
         c=sf.getCanvas(); c.clear(0); p=skia.Paint(); p.setShader(b.makeShader()); p.setBlendMode(skia.BlendMode.kSrc); c.drawPaint(p)
         return sf.makeImageSnapshot()
-    for ps in d.get('passes',[]): bufs[ps['target']]=(go(ps['sksl'],ps['downsample']),ps['downsample'])
+    down=lambda ps: max(1,ps['downsample']*drawn) if name=='blobtrack' and ps['target']!='near' else ps['downsample']
+    for ps in d.get('passes',[]): bufs[ps['target']]=(go(ps['sksl'],down(ps)),down(ps))
     out=go(d['sksl'],1)
     a=np.zeros((h,w,4),np.uint8); out.readPixels(skia.ImageInfo.Make(w,h,skia.kRGBA_8888_ColorType,skia.kPremul_AlphaType),a,w*4,0,0)
     return a

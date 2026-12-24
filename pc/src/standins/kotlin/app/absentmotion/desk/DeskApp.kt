@@ -61,6 +61,7 @@ import app.absentmotion.i18n.Ltr
 import app.absentmotion.i18n.UiText
 import app.absentmotion.export.DeskExports
 import app.absentmotion.export.ExportRun
+import app.absentmotion.library.cloud.CloudSync
 import app.absentmotion.library.AppSettings
 import app.absentmotion.library.CrashLogs
 import app.absentmotion.library.MediaKeeper
@@ -307,7 +308,7 @@ class DeskAppState {
 
     private fun prepareOpenedProject(id: String, scene: app.absentmotion.model.Scene, path: List<Long>): EditorState {
         val saver = ProjectSaver(id, store, recovery, failed = { javax.swing.SwingUtilities.invokeLater { toast(R.string.home_save_project_failed) } })
-        return EditorState(id, scene, store, engine, settings, saver).also { next -> path.forEach(next::enterGroup); DeskLibrary.open(id, next.scene.media.map { m -> m.uri }); installFonts(next); CrashLogs.opened(scene); CrashLogs.onScreen("editing a project") }
+        return EditorState(id, scene, store, engine, settings, saver).also { next -> path.forEach(next::enterGroup); DeskLibrary.open(id, next.scene.media.map { m -> m.uri }); installFonts(next); CrashLogs.opened(scene); CrashLogs.onScreen("editing a project"); CloudSync.opened(id, scene) }
     }
 
     private fun installFonts(state: EditorState) {
@@ -658,6 +659,8 @@ private fun DeskContent(app: DeskAppState, scale: Float) {
         DeviceSend.importer = { file -> app.importFiles(listOf(Uri.fromFile(file)), quiet = true) }
         DeviceSend.opener = { id -> scope.launch { if (app.closeEditor()) app.openNow(id) } }
         DeviceSend.changed = { app.projectsChanged++ }
+        CloudSync.install(app.context) { app.editor?.projectId }
+        CloudSync.visible(true)
     }
     LaunchedEffect(Unit) { DeskPreload.run(app) }
     LaunchedEffect(Unit) { app.maintain() }

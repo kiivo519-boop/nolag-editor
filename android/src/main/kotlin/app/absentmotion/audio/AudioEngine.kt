@@ -159,6 +159,22 @@ class AudioEngine(context: Context) {
         return true
     }
 
+    /** Opens the sound at [ms] ahead of time, so that play need not wait for it. It is let go of some seconds after [stop]. */
+    fun warm(ms: Double) {
+        if (closed || rebuild.isShutdown) return
+        main.removeCallbacks(releaseIdle)
+        runCatching {
+            rebuild.execute {
+                if (closed || releasing || session?.stopRequested == false) return@execute
+                keepStreams(ms)
+                for (clip in clips) if (clip.endMs > ms && clip.startMs < ms + 300) {
+                    val pos = clip.wrap(clip.mediaAt(max(ms, clip.startMs.toDouble())))
+                    if (pos >= clip.inMs && pos < clip.outMs) stream(clip)?.prepare(pos)
+                }
+            }
+        }
+    }
+
     fun stop() {
         session?.halt()
         listen(false)

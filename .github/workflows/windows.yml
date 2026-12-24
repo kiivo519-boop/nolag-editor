@@ -55,6 +55,10 @@ jobs:
           key: ${{ steps.ffamp.outputs.cache-primary-key }}
       - name: Put in the app's own name and logo
         run: python tools/brand.py
+      - name: Put in the app's entry at Google
+        env:
+          GOOGLE_CLIENT: ${{ secrets.GOOGLE_CLIENT }}
+        run: if ($env:GOOGLE_CLIENT) { [IO.File]::WriteAllText("$PWD/shared/assets/google.txt", $env:GOOGLE_CLIENT) } else { "none yet, so this build has no sign-in" }
       - name: Build the app folder
         run: ./windows/ci_build.ps1 -Step app -Work "$env:RUNNER_TEMP\amw"
       - name: Build the setup file

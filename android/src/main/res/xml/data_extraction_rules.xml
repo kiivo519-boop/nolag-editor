@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="file" path="cloud" />
         <exclude domain="root" path="cache" />
         <exclude domain="root" path="code_cache" />
         <exclude domain="file" path="models" />
@@ -25,6 +26,7 @@
         <exclude domain="sharedpref" path="export_sizes.xml" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="file" path="cloud" />
         <exclude domain="root" path="cache" />
         <exclude domain="root" path="code_cache" />
         <exclude domain="file" path="models" />

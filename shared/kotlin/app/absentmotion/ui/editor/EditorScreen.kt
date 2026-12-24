@@ -3,6 +3,7 @@ package app.absentmotion.ui.editor
 import kotlinx.coroutines.flow.drop
 import app.absentmotion.ui.AppDialog
 import kotlinx.coroutines.flow.collectLatest
+import androidx.lifecycle.repeatOnLifecycle
 import app.absentmotion.media.videoUris
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.platform.Log
@@ -428,6 +429,18 @@ private fun Playback(state: EditorState) {
         view.keepScreenOn = state.playing
         onDispose { view.keepScreenOn = false }
     }
+    // The sound is opened where the playhead rests, or play would stand still until it is.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(state, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            androidx.compose.runtime.snapshotFlow { if (state.playing) null else state.scene to state.timeMs }.collectLatest { rest ->
+                if (rest == null) return@collectLatest
+                kotlinx.coroutines.delay(400)
+                state.engine.audio?.warm(rest.second.toDouble())
+            }
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(state) { onDispose { state.engine.audio?.stop() } }
     LaunchedEffect(state.countInRemaining) {
         if (state.countInRemaining > 0) { kotlinx.coroutines.delay(1000); state.countInStep() }
     }
