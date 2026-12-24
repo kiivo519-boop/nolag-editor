@@ -150,7 +150,7 @@ jobs:
           " "$1")
             echo "tap $1: ${at:-not there}"; [ -n "$at" ] && adb shell input tap $at && sleep ${2:-4}
           }
-          tap "Not now"; tap "Settings"; shot settings
+          tap "Not now"; tap "Settings"; tap "Advanced settings"; shot settings
           tap "Google Drive" || { adb shell input swipe 500 1800 500 600; sleep 2; tap "Google Drive"; }; shot drive
           tap "Sign in with Google" 25; shot google
           adb shell dumpsys activity activities | grep -m2 -E "topResumedActivity|ResumedActivity" | cut -c1-160
