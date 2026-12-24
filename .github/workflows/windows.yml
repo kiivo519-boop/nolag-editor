@@ -14,8 +14,9 @@ permissions:
 
 jobs:
   windows:
-    runs-on: windows-2022
-    timeout-minutes: 350
+    # As the original does: the unpacker of windows-2022 hangs on the .tar.xz of the compiler.
+    runs-on: windows-2025
+    timeout-minutes: 180
     defaults:
       run:
         shell: powershell
@@ -34,6 +35,7 @@ jobs:
           path: ${{ runner.temp }}\amw\ffamp-libraries
           key: windows-ffamp-${{ hashFiles('third_party/FFamp/third_party/build_windows.sh') }}
       - name: Build Skia
+        timeout-minutes: 90
         run: ./windows/ci_build.ps1 -Step skia -Work "$env:RUNNER_TEMP\amw"
       - if: steps.skia.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -41,6 +43,7 @@ jobs:
           path: ${{ runner.temp }}\amw\skia
           key: ${{ steps.skia.outputs.cache-primary-key }}
       - name: Build the FFamp libraries
+        timeout-minutes: 45
         run: ./windows/ci_build.ps1 -Step libraries -Work "$env:RUNNER_TEMP\amw"
       - if: steps.ffamp.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4

@@ -33,7 +33,8 @@ function Fetch($url, $sha256, $name) {
     New-Item -ItemType Directory -Force $dir | Out-Null
     $file = Join-Path $dir $name
     if (-not (Test-Path $file) -or (Get-FileHash $file -Algorithm SHA256).Hash -ne $sha256) {
-        Run curl.exe -fsSL --retry 3 -o "$file.part" $url
+        Say "Getting $name"
+        Run curl.exe -fsSL --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 60 -o "$file.part" $url
         Move-Item -Force "$file.part" $file
     }
     $got = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
@@ -47,6 +48,7 @@ function Tool($url, $sha256, $name, $strip, $members) {
         $file = Fetch $url $sha256 $name
         if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
         New-Item -ItemType Directory -Force $dir | Out-Null
+        Say "Unpacking $name"
         Run $tar -xf $file -C $dir --strip-components $strip @members
         New-Item -ItemType File (Join-Path $dir '.done') | Out-Null
     }
