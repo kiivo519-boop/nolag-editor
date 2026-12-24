@@ -295,7 +295,25 @@ internal object TestHooks {
                     val scene = activity.migration.migrate(Scene.parse(File(path).readText())).scene
                     downloadFonts(activity, scene)
                     val width = parts.getOrNull(3)?.toInt() ?: scene.width
-                    val ok = engine.stillPng(scene.toXml(), scene.frameStart(frame.toInt()), width, width * scene.height / scene.width.coerceAtLeast(1), File(activity.getExternalFilesDir(null), "$name.png"))
+                    val height = width * scene.height / scene.width.coerceAtLeast(1)
+                    val file = File(activity.getExternalFilesDir(null), "$name.png")
+                    if (parts.getOrNull(4) == "quick") {
+                        engine.exportSession(scene) {
+                            repeat(3) {
+                                val began = System.nanoTime()
+                                val pixels = previewStill(scene.frameStart(frame.toInt()), width, height, false)
+                                val spent = (System.nanoTime() - began) / 1e6
+                                if (pixels != null) withContext(Dispatchers.IO) {
+                                    val made = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+                                    made.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(pixels))
+                                    file.outputStream().use { made.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                                }
+                                Log.i("AMTest", "still $name ok=${pixels != null} render=${"%.1f".format(java.util.Locale.US, spent)}ms")
+                            }
+                        }
+                        continue
+                    }
+                    val ok = engine.stillPng(scene.toXml(), scene.frameStart(frame.toInt()), width, height, file)
                     Log.i("AMTest", "still $name ok=$ok render=${"%.1f".format(java.util.Locale.US, engine.lastStillMs)}ms")
                 }
                 Log.i("AMTest", "batch done")

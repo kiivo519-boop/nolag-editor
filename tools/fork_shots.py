@@ -51,31 +51,40 @@ def main():
 
 
 def times(out):
-    """How long one frame of Deep Glow takes, in three starts of the app, and whether it is drawn right."""
-    cases = {"none": "", "glow": added("deepglow"), "both": added("deepglow") + added("autoshake"), "breakcore": added("breakcore")}
+    """Every effect of ours, the glow and a few popular ones: the time of a frame and its picture, exactly as exported and in the quick preview at two sizes."""
+    one = lambda name: added(name)
+    cases = {name: one(name) for name in ["deepglow", "autoshake"] + EFFECTS + ["glow", "gaussianblur", "directionalblur", "rgbsplit", "turbulentdisplace", "tiles", "outline"]}
+    cases["both"] = one("deepglow") + one("autoshake")
     lines = []
     for name, effects in cases.items():
+        picture = "cut.png" if name in ("fireaura", "neonaura", "liveoutline", "outline") else "full.png"
         xml = out / ("time-%s.xml" % name)
-        xml.write_text(scene("deepglow", "full.png").replace('<effect id="absent.deepglow"/>', effects))
+        xml.write_text(scene("deepglow", picture).replace('<effect id="absent.deepglow"/>', effects))
         put(xml, xml.name)
-        for width in (1080, 480, 240):
-            lines.append("%s/%s 10 time-%s-%d %d" % (DEVICE_DIR, xml.name, name, width, width))
+        lines += ["%s/%s 10 full-%s 480" % (DEVICE_DIR, xml.name, name), "%s/%s 10 quick-%s 480 quick" % (DEVICE_DIR, xml.name, name),
+                  "%s/%s 10 small-%s 270 quick" % (DEVICE_DIR, xml.name, name)]
     (out / "times.txt").write_text("\n".join(lines) + "\n")
     put(out / "times.txt", "times.txt")
-    n = 0
-    for start, extra in (("first", ()), ("second", ()), ("gl", ("--ez", "gl", "true"))):
-        adb("shell", "am", "force-stop", PKG)
-        adb("logcat", "-c")
-        adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "batch", DEVICE_DIR + "/times.txt", *extra)
-        log = ""
-        until = time.time() + 150
-        while time.time() < until and "batch done" not in log:
-            time.sleep(3)
-            log = adb("logcat", "-d", "-s", "AMTest")
-        print(start, "\n".join(line[33:] for line in (log + adb("logcat", "-d", "-s", "AMEngine")).splitlines() if "AM" in line)[:3500], flush=True)
-        for name in cases:
-            adb("pull", "/sdcard/Android/data/%s/files/time-%s-240.png" % (PKG, name), out / ("%02d.png" % n))
-            n += 1
+    adb("logcat", "-c")
+    adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "batch", DEVICE_DIR + "/times.txt")
+    log = ""
+    until = time.time() + 420
+    while time.time() < until and "batch done" not in log and "FATAL" not in log:
+        time.sleep(3)
+        log = adb("logcat", "-d", "-s", "AMTest", "AndroidRuntime")
+    spent = {}
+    for line in log.splitlines():
+        if ": still " in line:
+            words = line.split(": still ")[1].split()
+            spent.setdefault(words[0], []).append(words[-1].split("=")[-1])
+        elif "still" not in line:
+            print(line[33:240])
+    for name in cases:
+        print("%-20s full %-10s quick 480: %-28s 270: %s" % (name, *(" ".join(spent.get(k + name, ["?"])) for k in ("full-", "quick-", "small-"))), flush=True)
+    print("\n".join(line[33:200] for line in adb("logcat", "-d", "-s", "AMEngine").splitlines()), flush=True)
+    for n, name in enumerate(cases):
+        for row, kind in enumerate(("full-", "quick-", "small-")):
+            adb("pull", "/sdcard/Android/data/%s/files/%s%s.png" % (PKG, kind, name), out / ("%02d.png" % (n * 3 + row)))
 
 
 def cutouts(out):

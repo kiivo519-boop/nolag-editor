@@ -317,8 +317,17 @@ const std::unordered_map<std::string_view, std::vector<std::string_view>>& ZoomS
         {"absent.timecode", {}}, {"absent.timequant", {}}, {"absent.tint", {}}, {"absent.tunnel", {}}, {"absent.turbulence", {}},
         {"absent.turbulentdisplace", {}}, {"absent.twirl", {}}, {"absent.unsharpmask", {}}, {"absent.vignette", {}}, {"absent.voronoicells", {}},
         {"absent.vortexblur", {}}, {"absent.warmglow", {"blur"}}, {"absent.warpblur", {}}, {"absent.wavewarp", {}}, {"absent.wipe", {}},
+        {"absent.blobtrack", {"width", "textSize"}}, {"absent.breakcore", {}}, {"absent.deepglow", {"blur"}}, {"absent.fireaura", {}},
+        {"absent.liveoutline", {"width"}}, {"absent.neonaura", {"width"}}, {"absent.schizomax", {}}, {"absent.strobe", {}},
     };
     return kSafe;
+}
+
+/** These are drawn smaller in a small preview, but not larger when a layer is shown larger than it is. */
+bool ShrinkOnly(std::string_view id) {
+    static const std::array<std::string_view, 8> kIds = {"absent.blobtrack", "absent.breakcore", "absent.deepglow", "absent.fireaura",
+                                                         "absent.liveoutline", "absent.neonaura", "absent.schizomax", "absent.strobe"};
+    return std::find(kIds.begin(), kIds.end(), id) != kIds.end();
 }
 
 float ZoomParam(const std::string& id, const std::string& name) {
@@ -328,7 +337,7 @@ float ZoomParam(const std::string& id, const std::string& name) {
     return it != safe.end() && std::find(it->second.begin(), it->second.end(), name) != it->second.end() ? tZoom : 1;
 }
 
-bool ZoomsSharp(const Layer& layer, float t, const std::function<const std::map<std::string, Anim>*(const std::string&)>& defaults) {
+bool ZoomsSharp(const Layer& layer, float t, const std::function<const std::map<std::string, Anim>*(const std::string&)>& defaults, bool shrinking = false) {
     static const std::array<std::pair<std::string_view, const char*>, 9> kBlocked = {{
         {"absent.wavewarp", "style"}, {"absent.outline", "style"}, {"absent.boxblur", "style"}, {"absent.hexagontiling", "mirror"},
         {"absent.softglow", "falloff"}, {"absent.contourgradient", "spread"}, {"absent.fourcolor", "style"},
@@ -337,7 +346,7 @@ bool ZoomsSharp(const Layer& layer, float t, const std::function<const std::map<
     bool any = false;
     for (const LayerEffect& e : layer.effects) {
         if (e.hidden) continue;
-        if (!ZoomSafe().count(e.id)) return false;
+        if (!ZoomSafe().count(e.id) || (!shrinking && ShrinkOnly(e.id))) return false;
         for (const auto& [id, name] : kBlocked) {
             if (e.id == id && Value(e, defaults(e.id), name, 0, t, 0) > 0.5f) return false;
         }
@@ -2769,7 +2778,7 @@ bool EffectRuntime::draw(SkCanvas* canvas, const Scene& scene, const Layer& laye
     tUpload = upload;
     tZoom = tZoomNext > 0 ? tZoomNext : 1;
     tZoomNext = 0;
-    tEffectScale = tZoom > 1 ? tZoom : tOuter > 0 ? tOuter : 1;
+    tEffectScale = tZoom != 1 ? tZoom : tOuter > 0 ? tOuter : 1;
     tPixel = tOuter > 0 ? tOuter : canvas->getTotalMatrix().getMinScale();
     tOuter = 0;
     const float sceneW = scene.width * tZoom, sceneH = scene.height * tZoom;
@@ -2828,6 +2837,12 @@ bool EffectRuntime::draw(SkCanvas* canvas, const Scene& scene, const Layer& laye
             sharp = z > 1.001f;
         }
     }
+    // Shaders are run at the project's size whatever the size of the picture. The quick preview runs them at the size that is shown.
+    bool less = false;
+    if (!sharp && even && ds < 0.85f && tZoom == 1 && FastShutterBlur() && !InsideGroup() && !layer.projected &&
+        ZoomsSharp(layer, when, [&](const std::string& id) { const Definition* d = find(id); return d ? &d->defaults : nullptr; }, true)) {
+        less = sharp = true;
+    }
     if (sharp) {
         const SkMatrix resized = SkMatrix::Scale(z, z);
         SkMatrix texture = resized;
@@ -2850,7 +2865,7 @@ bool EffectRuntime::draw(SkCanvas* canvas, const Scene& scene, const Layer& laye
         };
         canvas->save();
         canvas->scale(1 / z, 1 / z);
-        (z > 1 ? tZoomNext : tOuter) = z;
+        (z > 1 || less ? tZoomNext : tOuter) = z;
         const bool done = draw(canvas, scene, layer, timeMs, resized.mapRect(area), resized * placed, up(source, texture), up(below, resized),
                                grab, upload, inset, up(over, resized));
         canvas->restore();
