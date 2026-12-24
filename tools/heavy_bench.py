@@ -2,6 +2,7 @@
 """Plays a short edit with heavy effects in a debug build on a device or emulator and prints the preview's speed."""
 import argparse
 import json
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -51,7 +52,10 @@ def main():
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     perf_bench.LENGTH = SECONDS * 1000
-    make_video(args.work / "heavy.mp4", 1080, 1920, 30, "testsrc2")
+    make_video(args.work / "silent.mp4", 1080, 1920, 30, "testsrc2")
+    # With a sound, as clips have: play waits until it is open.
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(args.work / "silent.mp4"), "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000",
+                    "-c:v", "copy", "-c:a", "aac", "-shortest", str(args.work / "heavy.mp4")], check=True)
     put(args.work / "heavy.mp4", "heavy.mp4")
     for stack in args.stacks:
         for wait in args.waits:
@@ -84,13 +88,12 @@ def main():
                     r.get("uiFrames", 0), r["seconds"], *(r.get(k) or 0 for k in ("uiP50", "uiP95", "uiDrawP50", "uiSyncP50", "uiGpuP50"))), flush=True)
             for line in adb("shell", "run-as", PKG, "cat", "files/worklog.txt").splitlines()[-14:]:
                 if any(word in line for word in ("played", "preparing", "closed at")):
-                    print("    log: " + line[:260], flush=True)
+                    print("    log: " + line[:300], flush=True)
             if wait == args.waits[-1]:
                 (args.work / ("%s-%s.png" % (args.label, stack))).write_bytes(screen())
 
 
 def screen():
-    import subprocess
     return subprocess.run(perf_bench.ADB + ["exec-out", "screencap", "-p"], capture_output=True).stdout
 
 
