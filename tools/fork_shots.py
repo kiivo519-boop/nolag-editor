@@ -51,29 +51,31 @@ def main():
 
 
 def times(out):
-    """How long one frame of Deep Glow takes with other settings and sizes, without any video."""
-    glow = lambda blur, *more: '<effect id="absent.deepglow"><property name="style" type="float" value="1"/><property name="blur" type="float" value="%s"/>%s</effect>' % (blur, "".join(more))
-    cases = {"none": "", "shake": added("autoshake"), "blur0": glow(0), "blur6": glow(6), "blur30": glow(30), "blur60": glow(60), "blur300": glow(300),
-             "outside0": glow(60, '<property name="outside" type="float" value="0"/>'), "both": added("deepglow") + added("autoshake")}
+    """How long one frame of Deep Glow takes, in three starts of the app, and whether it is drawn right."""
+    cases = {"none": "", "glow": added("deepglow"), "both": added("deepglow") + added("autoshake"), "breakcore": added("breakcore")}
     lines = []
     for name, effects in cases.items():
         xml = out / ("time-%s.xml" % name)
         xml.write_text(scene("deepglow", "full.png").replace('<effect id="absent.deepglow"/>', effects))
         put(xml, xml.name)
-        for width in (1080, 480, 240, 60) if name in ("blur0", "blur60") else (480,):
+        for width in (1080, 480, 240):
             lines.append("%s/%s 10 time-%s-%d %d" % (DEVICE_DIR, xml.name, name, width, width))
     (out / "times.txt").write_text("\n".join(lines) + "\n")
     put(out / "times.txt", "times.txt")
-    adb("logcat", "-c")
-    adb("shell", "am", "force-stop", PKG)
-    adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "batch", DEVICE_DIR + "/times.txt")
-    log = ""
-    until = time.time() + 240
-    while time.time() < until and "batch done" not in log:
-        time.sleep(3)
-        log = adb("logcat", "-d", "-s", "AMTest")
-    print(log, flush=True)
-    print(adb("logcat", "-d", "-s", "AMEngine", "skia", "AbsentMotion")[-3000:], flush=True)
+    n = 0
+    for start, extra in (("first", ()), ("second", ()), ("gl", ("--ez", "gl", "true"))):
+        adb("shell", "am", "force-stop", PKG)
+        adb("logcat", "-c")
+        adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "batch", DEVICE_DIR + "/times.txt", *extra)
+        log = ""
+        until = time.time() + 90
+        while time.time() < until and "batch done" not in log:
+            time.sleep(3)
+            log = adb("logcat", "-d", "-s", "AMTest")
+        print(start, "\n".join(line[33:] for line in (log + adb("logcat", "-d", "-s", "AMEngine")).splitlines() if "AM" in line)[:3500], flush=True)
+        for name in cases:
+            adb("pull", "/sdcard/Android/data/%s/files/time-%s-240.png" % (PKG, name), out / ("%02d.png" % n))
+            n += 1
 
 
 def cutouts(out):

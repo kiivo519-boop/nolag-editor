@@ -17,6 +17,9 @@ on:
         description: Photograph the new effects
         type: boolean
         default: true
+      gpu:
+        description: The emulator's graphics mode
+        default: swiftshader_indirect
       only:
         description: Of the pictures' checks, only this one (times)
         default: ''
@@ -140,8 +143,8 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n bench -k "system-images;android-35;default;x86_64" -d pixel_6 > /dev/null
           emulator -accel-check | tail -2
-          emulator -avd bench -no-window -no-audio -no-boot-anim -no-snapshot -dns-server 8.8.8.8 -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
-          sleep 8; kill -0 $! || { cat emulator.log; exit 1; }
+          emulator -avd bench -no-window -no-audio -no-boot-anim -no-snapshot -dns-server 8.8.8.8 -gpu ${{ inputs.gpu }} -memory 4096 -cores 4 > emulator.log 2>&1 &
+          sleep 8; kill -0 $! || { cat emulator.log; exit 1; }; grep -i "gpu\|vulkan\|gles\|render" emulator.log | head -20
           timeout 240 adb wait-for-device
           for i in $(seq 80); do up=$(timeout 10 adb shell getprop sys.boot_completed | tr -d '\r'); [ "$up" = 1 ] && break; sleep 3; done
           echo "booted: $up after $SECONDS s"; [ "$up" = 1 ] || { tail -40 emulator.log; exit 1; }
