@@ -484,6 +484,11 @@ object PreviewCache {
     var unfinished = false
         private set
 
+    /** How many frames the last round of the preparation drew. */
+    var lastDrawn = 0
+        private set
+    private var saidWaiting = false
+
     fun rush() {
         light.clear()
         prepared = false
@@ -526,6 +531,7 @@ object PreviewCache {
 
     suspend fun prepare(state: EditorState, context: Context, accept: () -> Boolean) {
         unfinished = false
+        lastDrawn = 0
         if (!accept() || phase == Phase.Rendering || fit <= 0f || !state.settings.backgroundPreview) return
         val next = keyOf(state)
         val at = state.frame
@@ -655,7 +661,9 @@ object PreviewCache {
                         val ms = (System.nanoTime() - began) / 1e6
                         val drawnMs = state.engine.lastStillMs
                         if (pixels == null) {
-                            if (++failures >= 5) break
+                            failures++
+                            // Some phones cannot read the original beside the picture on the screen; its light copy will do as soon as it is made.
+                            if (failures >= 5 || VideoProxies.progress.value.isNotEmpty()) break
                             plan.done(frame, true)
                             continue
                         }
@@ -678,7 +686,7 @@ object PreviewCache {
                 }
             }
             if (!full && failures < 5 && key == next && toDraw() == null) prepared = true
-            if (prepared || full || failures >= 5 && frames == 0) unfinished = false
+            if (prepared || full) unfinished = false
         } catch (e: CancellationException) {
             throw e
         } catch (_: OutOfMemoryError) {
@@ -692,7 +700,11 @@ object PreviewCache {
             preparing = null
             encoders.forEach { it.bitmap.recycle() }
             revise(force = true)
-            if (heavyFrames > 0 || failures > 0) WorkLog.add("preparing: %d frames in %.1f s, %.0f ms each at %dx%d, ready %d%%%s%s%s".format(java.util.Locale.ROOT,
+            lastDrawn = frames
+            val waiting = failures > 0 && VideoProxies.progress.value.isNotEmpty()
+            if (waiting && !saidWaiting) WorkLog.add("preparing waits for the light copy of a video")
+            saidWaiting = waiting
+            if (heavyFrames > 0 || failures > 0 && !waiting) WorkLog.add("preparing: %d frames in %.1f s, %.0f ms each at %dx%d, ready %d%%%s%s%s".format(java.util.Locale.ROOT,
                 frames, (System.nanoTime() - started) / 1e9, drawMs / frames.coerceAtLeast(1), width, height, (plan.progress * 100).toInt(),
                 if (rushing) ", whole project asked for" else "", if (full) ", storage full" else "", if (failures > 0) ", $failures not drawn" else ""))
             if (frames > 0) Log.i(TAG, "background drawn=%d kept=%d size=%dx%d bytes=%d ms=%d drawAvg=%.1f progress=%.2f done=%b full=%b".format(

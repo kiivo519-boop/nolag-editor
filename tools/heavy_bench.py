@@ -58,10 +58,10 @@ def main():
             log = ""
             while time.time() < until and '"phase":"play"' not in log:
                 time.sleep(2)
-                log = adb("logcat", "-d", "-s", "AMBench", "AMCache", "AMProxy")
+                log = adb("logcat", "-d", "-s", "AMBench", "AMCache", "AMProxy", "AMVideo")
             found = [json.loads(line[line.index("{"):]) for line in log.splitlines() if "AMBench" in line and "{" in line]
             for line in log.splitlines():
-                if "AMCache" in line or "AMProxy" in line:
+                if any(tag in line for tag in ("AMCache", "AMProxy", "AMVideo")) and "\tat " not in line:
                     print("    " + line[6:18] + " " + line.split(": ", 1)[-1][:200], flush=True)
             if not found:
                 print("%s %s wait %d: no result" % (args.label, stack, wait))

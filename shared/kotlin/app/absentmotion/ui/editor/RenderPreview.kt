@@ -2,6 +2,7 @@ package app.absentmotion.ui.editor
 
 import app.absentmotion.library.projectSummary
 import app.absentmotion.library.WorkLog
+import app.absentmotion.media.VideoProxies
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
@@ -384,12 +385,16 @@ private fun AutomaticPreview(state: EditorState) {
                         state.soloMode == 0 && !state.pixelMode && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero && state.drawing == null && state.panel != EditorPanel.EditText
                     // A touch or a hot phone only holds the preparation up; it goes on by itself afterwards.
                     var pause = 200L
+                    var idle = 0
                     while (true) {
                         while (!request.rush && (!PreviewCache.idle() || thermal.hot)) delay(80)
                         if (!current()) break
                         val began = System.nanoTime()
                         PreviewCache.prepare(state, context, ::current)
                         if (!PreviewCache.unfinished) break
+                        val copying = VideoProxies.progress.value.isNotEmpty()
+                        idle = if (PreviewCache.lastDrawn > 0 || copying) 0 else idle + 1
+                        if (idle >= 8) break
                         pause = if (System.nanoTime() - began > 1_000_000_000L) 200L else (pause * 2).coerceAtMost(3_000L)
                         delay(pause)
                     }
