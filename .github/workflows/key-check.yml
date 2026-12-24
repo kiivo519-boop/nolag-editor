@@ -141,11 +141,14 @@ jobs:
             adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb shell cat /sdcard/u.xml > u.xml
             at=$(python3 -c "
           import re,sys
+          best = ()
           for m in re.finditer(r'<node [^>]*>', open('u.xml', encoding='utf-8', errors='replace').read()):
               n = m[0]; words = [w for w in re.findall(r'(?:text|content-desc)=\"([^\"]*)\"', n)]
               if sys.argv[1].lower() in [w.lower() for w in words]:
-                  b = list(map(int, re.findall(r'\d+', re.search(r'bounds=\"([^\"]*)\"', n)[1]))); print((b[0]+b[2])//2, (b[1]+b[3])//2); break
-          " "$1")
+                  b = list(map(int, re.findall(r'\d+', re.search(r'bounds=\"([^\"]*)\"', n)[1]))); found = (b[1], (b[0]+b[2])//2, (b[1]+b[3])//2)
+                  best = max(best, found) if len(sys.argv) > 2 else best or found
+          if best: print(*best[1:])
+          " "$1" $3)
             echo "tap $1: ${at:-not there}"; [ -n "$at" ] && adb shell input tap $at && sleep ${2:-4}
           }
           words() { adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb shell cat /sdcard/u.xml | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | tr '\n' '|' | cut -c1-900; echo; }
@@ -159,7 +162,7 @@ jobs:
           echo "THE OLD BUILD:"; adb install apk/old.apk; version
           open old-empty
           cat > project.xml <<'X'
-          <scene title="Kept project" width="1080" height="1920" fps="30" totalTime="3000" bgcolor="#ff202028"><shape id="1" label="box" startTime="0" endTime="2999" s=".rect" fillColor="#ffff5566"><transform><location value="540,960,0"/></transform><property name="size" type="vec2" value="430,430"/></shape></scene>
+          <scene title="Kept project" width="1080" height="1920" fps="30" totalTime="3000" bgcolor="#ff202028"><shape id="1" label="box" startTime="0" endTime="2999" s=".rect" fillType="color"><fillColor value="#ffff5566"/><transform><location value="540,960,0"/></transform><property name="size" type="vec2" value="430,430"/></shape></scene>
           X
           adb push project.xml /data/local/tmp/p.xml > /dev/null; adb shell chmod 644 /data/local/tmp/p.xml
           adb shell "run-as $P sh -c 'mkdir -p files/projects && cp /data/local/tmp/p.xml files/projects/11111111-2222-3333-4444-555555555555.xml'"
@@ -176,12 +179,12 @@ jobs:
             # The ready presets, from the project list to the effect on the layer.
             adb shell am force-stop $P; adb shell am start -n $P/app.absentmotion.MainActivity --es onboarding done > /dev/null; sleep 20
             tap "Kept project" 10; shot editor; tap "box" 4 || tap "Box" 4; shot picked; words
-            tap "Presets" 5; shot presets; tap "Combo Hit" 5; shot combo; tap "Apply" 6; shot applied; words
+            tap "Presets" 5; shot presets; tap "Flash" 5; shot combo; tap "Apply" 6; shot applied; words
             sleep 5; adb shell run-as $P cat files/projects/11111111-2222-3333-4444-555555555555.xml | grep -o 'absent.hitpresets.\{0,300\}'
             # Color correction: of everything with nothing chosen, then of one element; a second press opens the same one.
             again() { adb shell am force-stop $P; adb shell am start -n $P/app.absentmotion.MainActivity --es onboarding done > /dev/null; sleep 15; tap "Kept project" 8; }
             again; shot nothing-chosen; tap "Color Correction" 5; shot grade-all; words
-            again; tap "Color Correction" 5; words; again; tap "box" 4; tap "Color Correction" 3; shot grade-menu; tap "This element only" 4; shot grade-one; words
+            again; tap "Color Correction" 5 last; words; again; tap "box" 4; tap "Color Correction" 3 last; shot grade-menu; tap "This element only" 4; shot grade-one; words
             sleep 5; adb shell run-as $P cat files/projects/11111111-2222-3333-4444-555555555555.xml | grep -oE '<shape [^>]*>|<effect id="[^"]*"'
             adb shell run-as $P ls files/projects; adb logcat -d -s AndroidRuntime:E | tail; pictures; exit 0
           fi
