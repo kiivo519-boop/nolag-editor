@@ -75,6 +75,7 @@ internal suspend fun runBench(activity: Activity, state: EditorState, seconds: I
         }
         if (activity.intent.getBooleanExtra("benchselect", false)) state.selectedId = state.scene.layers.lastOrNull { it.kind != "audio" }?.id
         state.engine.awaitMedia()
+        activity.intent.getIntExtra("benchwait", 0).takeIf { it > 0 }?.let { delay(it * 1000L) }
         phase("play") {
             val start = state.frame
             state.playing = true

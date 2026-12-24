@@ -10,7 +10,7 @@ class PointCutTest {
     private val side = 64
 
     /** The model of the tests: the thing under the point is every pixel of the same colour. */
-    private class SameColour : PointMasks {
+    private class SameColour(override val every: Int = 1) : PointMasks {
         val asked = ArrayList<Tap>()
         override suspend fun mask(argb: IntArray, width: Int, height: Int, at: Tap): ByteArray {
             asked += at
@@ -82,6 +82,16 @@ class PointCutTest {
         assertEquals(255, out.at(12, 30))
         assertEquals(255, out.at(48, 30))
         assertEquals(0, out.at(30, 30))
+    }
+
+    @Test fun aHeavyModelLooksAtEveryOtherFrameOnlyWhereTheMatteDrawsTheEdge() = runBlocking {
+        val shown = picture(Triple(5..25, 10..50, 7))
+        val heavy = SameColour(every = 2)
+        ZoneCutter(heavy, listOf(0.2f to 0.5f)).let { c -> repeat(4) { c.cut(shown, side, side) { matte(5..25 to 10..50) } } }
+        assertEquals(2, heavy.asked.size)
+        val alone = SameColour(every = 2)
+        ZoneCutter(alone, listOf(0.2f to 0.5f)).let { c -> repeat(4) { c.cut(shown, side, side) { matte() } } }
+        assertEquals(4, alone.asked.size)
     }
 
     @Test fun theNextTapStaysOnABentThing() {

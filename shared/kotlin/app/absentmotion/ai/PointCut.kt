@@ -11,6 +11,9 @@ import kotlin.math.roundToInt
 
 /** Finds the whole thing under a point of a picture: 0..255 for each pixel, high where it is. */
 internal interface PointMasks : Closeable {
+    /** One frame in this many is looked at where the automatic matte draws the edge: a heavy model may leave frames out. */
+    val every: Int get() = 1
+
     suspend fun mask(argb: IntArray, width: Int, height: Int, at: Tap): ByteArray
 }
 
@@ -109,13 +112,16 @@ internal class ZoneCutter(private val model: PointMasks, taps: List<Tap>, privat
 
     /** Whether the automatic matte is used for the edges; settled on the first frame that shows the thing, so the edge never flickers. */
     private var byMatte: Boolean? = null
+    private var last: PickedZone? = null
+    private var since = 0
 
     /** False until something was found under a tap. */
     val found: Boolean get() = byMatte != null
 
     /** The matte of the tapped things. Before anything is found it is the automatic one, unchanged; a frame without them is empty. */
     suspend fun cut(argb: IntArray, width: Int, height: Int, matte: suspend () -> ByteArray): ByteArray {
-        val zone = zone(argb, width, height)
+        val held = last.takeIf { byMatte == true && ++since < model.every }
+        val zone = held ?: zone(argb, width, height).also { last = it; since = 0 }
         if (zone == null) return if (found) ByteArray(width * height) else matte()
         if (byMatte == false) return zone.cut(null, width, height)
         val alpha = matte()
@@ -191,6 +197,8 @@ internal suspend fun Cutout.refine(context: Context, look: PictureLook?, alpha: 
 
 /** The same through MobileSAM, the model of Split into layers. It needs its download once and suits a computer. */
 internal class SamPointMasks private constructor(private val encoder: AiNet, private val decoder: AiNet) : PointMasks {
+    override val every: Int get() = 2
+
     override suspend fun mask(argb: IntArray, width: Int, height: Int, at: Tap): ByteArray {
         val (tensor, valid) = SplitLayers.input(argb, width, height)
         val (rw, rh) = valid

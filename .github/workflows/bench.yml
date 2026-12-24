@@ -1,0 +1,133 @@
+name: bench
+
+on:
+  workflow_dispatch:
+    inputs:
+      before:
+        description: Commit of the unchanged app
+        default: df6f87ee1
+
+permissions:
+  contents: read
+
+jobs:
+  skia:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - id: skia
+        uses: actions/cache/restore@v4
+        with:
+          path: third_party/skia
+          key: skia-x64-${{ hashFiles('tools/build_skia.sh', 'tools/build_gn.sh', 'tools/skia_sync.py', 'tools/skia-args.gn', 'tools/skia-patches/*.patch') }}
+          lookup-only: true
+      - name: Build Skia
+        if: steps.skia.outputs.cache-hit != 'true'
+        run: |
+          set +o pipefail
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" | tail -1
+          export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
+          sudo apt-get install -y -q ninja-build clang > /dev/null
+          tools/build_skia.sh x64
+          rm -rf third_party/skia/out/android-x64/obj third_party/gn-src
+          find third_party/skia -name .git -prune -exec rm -rf {} +
+      - if: steps.skia.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: third_party/skia
+          key: ${{ steps.skia.outputs.cache-primary-key }}
+
+  build:
+    needs: skia
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - name: before
+            ref: ${{ inputs.before }}
+          - name: after
+            ref: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          submodules: recursive
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: third_party/skia
+          key: skia-x64-${{ hashFiles('tools/build_skia.sh', 'tools/build_gn.sh', 'tools/skia_sync.py', 'tools/skia-args.gn', 'tools/skia-patches/*.patch') }}
+          fail-on-cache-miss: true
+      - name: Build
+        run: |
+          set +o pipefail
+          M="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$M" --licenses > /dev/null
+          "$M" "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.31.6" "ndk;30.0.16248370" | tail -1
+          set -e
+          sudo apt-get install -y -q ninja-build > /dev/null
+          export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
+          sed -i 's/"-DANDROID_STL=c++_static"/"-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release"/' android/build.gradle.kts
+          rm -rf third_party/whisper.cpp/models third_party/whisper.cpp/examples third_party/whisper.cpp/bindings
+          ./gradlew --no-daemon -PamAbi=x86_64 :app:assembleFossDebug
+          mkdir out && cp android/build/outputs/apk/foss/debug/*.apk out/${{ matrix.name }}.apk
+      - uses: actions/cache/save@v4
+        with:
+          path: out
+          key: bench-apk-${{ matrix.name }}-${{ github.run_id }}
+
+  measure:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: bench-apk-before-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: bench-apk-after-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - name: Measure
+        run: |
+          set +o pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y -q ffmpeg > /dev/null
+          M="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$M" --licenses > /dev/null
+          "$M" "platform-tools" "emulator" "system-images;android-35;default;x86_64" | tail -1
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n bench -k "system-images;android-35;default;x86_64" -d pixel_6 > /dev/null
+          emulator -avd bench -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device
+          for i in $(seq 100); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+          adb shell settings put global window_animation_scale 0
+          mkdir shots
+          for name in before after; do
+            adb uninstall app.absentmotion > /dev/null
+            adb install -g out/$name.apk
+            [ $name = after ] && waits="0 40" || waits="0"
+            python3 tools/heavy_bench.py work --label $name --waits $waits | tee -a results.txt
+          done
+          cp work/*.png shots/; ls -l shots
+          echo '```' >> "$GITHUB_STEP_SUMMARY"; cat results.txt >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
+          for f in shots/*.png; do echo "SHOT $f"; python3 -c "import sys;from PIL import Image" 2>/dev/null; ffmpeg -v error -y -i $f -vf scale=360:-2 -q:v 6 /tmp/s.jpg && base64 -w0 /tmp/s.jpg; echo; done
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: shots
+          key: bench-shots-${{ github.run_id }}
