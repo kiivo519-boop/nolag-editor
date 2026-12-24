@@ -33,7 +33,7 @@ on:
         description: How many seconds to prepare before playing, one run for each
         default: '0 12 60'
       only:
-        description: Of the pictures' checks, only this one (times)
+        description: Of the pictures' checks, only this one (times, or stacks for both apps side by side)
         default: ''
 
 permissions:
@@ -172,7 +172,17 @@ jobs:
             python3 tools/heavy_bench.py work --label $name --stacks ${{ inputs.stack }} --fps ${{ inputs.fps }} --waits $([ $name = after ] && echo ${{ inputs.waits }} || echo 0) | tee -a results.txt
           done
           cp work/*.png shots/ || true; touch results.txt
-          if [ ${{ matrix.what }} = shots ]; then
+          if [ "${{ matrix.what }} ${{ inputs.only }}" = "shots stacks" ]; then
+            for name in before after; do
+              adb uninstall app.absentmotion > /dev/null || true
+              adb install -g out/$name.apk
+              echo "== $name"; python3 tools/fork_shots.py fx-$name stacks | tee -a results.txt
+              ffmpeg -v error -y -framerate 1 -i fx-$name/%02d.png -vf "scale=300:300,tile=9x3" shots/effects-$name.png
+            done
+            for f in fx-before/[0-9][0-9].png; do
+              n=$(basename $f); echo "$n $(ffmpeg -hide_banner -i $f -i fx-after/$n -lavfi psnr -f null - 2>&1 | grep -o 'average:[^ ]*')" | tee -a results.txt
+            done
+          elif [ ${{ matrix.what }} = shots ]; then
             adb uninstall app.absentmotion > /dev/null || true
             adb install -g out/after.apk
             python3 tools/fork_shots.py fx ${{ inputs.only }}
