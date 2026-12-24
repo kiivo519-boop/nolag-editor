@@ -36,7 +36,7 @@ def main():
     adb("shell", "mkdir", "-p", DEVICE_DIR)
     adb("push", args.work / "heavy.mp4", DEVICE_DIR + "/heavy.mp4")
     for stack in STACKS:
-        for wait in args.waits:
+        for wait in args.waits if stack == "user" else args.waits[-1:]:
             xml = args.work / "heavy.xml"
             xml.write_text(scene(stack, "heavy.mp4", (1080, 1920)))
             adb("push", xml, DEVICE_DIR + "/heavy.xml")
