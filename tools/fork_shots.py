@@ -22,10 +22,10 @@ def scene(effect, picture):
 def main():
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    if "times" in sys.argv:
-        return times(out)
     for name in ("cut.png", "full.png"):
         put(HERE / name, name)
+    if "times" in sys.argv:
+        return times(out)
     lines = []
     for effect in ["none"] + EFFECTS:
         picture = "cut.png" if effect in ("fireaura", "neonaura", "liveoutline") else "full.png"
@@ -68,7 +68,7 @@ def times(out):
         adb("logcat", "-c")
         adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "batch", DEVICE_DIR + "/times.txt", *extra)
         log = ""
-        until = time.time() + 90
+        until = time.time() + 150
         while time.time() < until and "batch done" not in log:
             time.sleep(3)
             log = adb("logcat", "-d", "-s", "AMTest")
