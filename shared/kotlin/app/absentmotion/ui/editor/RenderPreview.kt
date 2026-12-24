@@ -1,5 +1,7 @@
 package app.absentmotion.ui.editor
 
+import app.absentmotion.library.projectSummary
+import app.absentmotion.library.WorkLog
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
@@ -236,9 +238,9 @@ private fun PlaybackWatch(state: EditorState) {
             val seconds = (System.nanoTime() - started) / 1e9
             last?.let { reading ->
                 val total = shown.live + shown.cached
-                app.absentmotion.library.WorkLog.add("played %.1f s at frame %d: %.1f of %d FPS, from %s to %d, dropped %d, prepared %d, drawn now %d, slowest %.0f ms, quality %s, copies %s; %s".format(java.util.Locale.ROOT,
+                WorkLog.add("played %.1f s at frame %d: %.1f of %d FPS, from %s to %d, dropped %d, prepared %d, drawn now %d, slowest %.0f ms, quality %s, copies %s; %s".format(java.util.Locale.ROOT,
                     seconds, state.frame, total / seconds, reading.projectFps, if (lowest == Int.MAX_VALUE) "?" else "$lowest", highest, reading.dropped, shown.cached, shown.live, slowest,
-                    state.settings.previewQuality.name, if (state.settings.useProxies) "on" else "off", app.absentmotion.library.projectSummary(state.scene).replace('\n', ' ')))
+                    state.settings.previewQuality.name, if (state.settings.useProxies) "on" else "off", projectSummary(state.scene).replace('\n', ' ')))
             }
         }
     }
@@ -374,16 +376,23 @@ private fun AutomaticPreview(state: EditorState) {
                     delay(100)
                     PreviewCache.follow(request.key)
                     if (!request.eligible) return@collectLatest
-                    if (!request.rush) {
-                        delay(PreviewCache.idleMs - 100)
-                        while (!PreviewCache.idle()) delay(80)
-                    }
+                    if (!request.rush) delay(PreviewCache.idleMs - 100)
                     fun current() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && (request.rush || PreviewCache.idle() && !thermal.hot) &&
                         !state.playing && !state.exportOpen && state.scene == request.key.scene && state.frame == request.frame &&
                         state.settings.fullMotionBlur == request.key.accurateBlur && state.settings.emojiCacheKey == request.key.emoji &&
                         state.settings.previewQuality.divisor == request.key.divisor &&
                         state.soloMode == 0 && !state.pixelMode && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero && state.drawing == null && state.panel != EditorPanel.EditText
-                    if (current()) PreviewCache.prepare(state, context, ::current)
+                    // A touch or a hot phone only holds the preparation up; it goes on by itself afterwards.
+                    var pause = 200L
+                    while (true) {
+                        while (!request.rush && (!PreviewCache.idle() || thermal.hot)) delay(80)
+                        if (!current()) break
+                        val began = System.nanoTime()
+                        PreviewCache.prepare(state, context, ::current)
+                        if (!PreviewCache.unfinished) break
+                        pause = if (System.nanoTime() - began > 1_000_000_000L) 200L else (pause * 2).coerceAtMost(3_000L)
+                        delay(pause)
+                    }
                 }
             } finally { thermal.stop() }
         }

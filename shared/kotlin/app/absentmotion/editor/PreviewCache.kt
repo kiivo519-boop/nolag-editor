@@ -1,5 +1,7 @@
 package app.absentmotion.editor
 
+import app.absentmotion.library.WorkLog
+import app.absentmotion.media.VideoProxies
 import android.app.ActivityManager
 import app.absentmotion.globalState
 import android.content.Context
@@ -478,6 +480,10 @@ object PreviewCache {
         private set
     private var prepared by globalState { mutableStateOf(false) }
 
+    /** The preparation was cut short, by a touch or because the engine was busy, and is to go on. */
+    var unfinished = false
+        private set
+
     fun rush() {
         light.clear()
         prepared = false
@@ -519,6 +525,7 @@ object PreviewCache {
     }
 
     suspend fun prepare(state: EditorState, context: Context, accept: () -> Boolean) {
+        unfinished = false
         if (!accept() || phase == Phase.Rendering || fit <= 0f || !state.settings.backgroundPreview) return
         val next = keyOf(state)
         val at = state.frame
@@ -543,7 +550,10 @@ object PreviewCache {
         fun current() = generation == mine && accept() && key == next && state.engine.mediaRevision.value == next.resources
         if (!current() || System.nanoTime() < slowUntilNs) return
         val built = store ?: return
-        if (!raw) return prepareHeavy(state, next, at, width, height, cell, built, ::current)
+        if (!raw) {
+            unfinished = true
+            return prepareHeavy(state, next, at, width, height, cell, built, ::current)
+        }
         val encoder = if (built.raw) null else try { Encoder(width, height) } catch (_: OutOfMemoryError) {
             slowUntilNs = System.nanoTime() + 30_000_000_000L
             return
@@ -609,7 +619,7 @@ object PreviewCache {
                 if (frame in built) plan.done(frame, true) else if (light[frame]) plan.done(frame, false) else return frame
             }
         }
-        if (toDraw() == null) { prepared = true; return }
+        if (toDraw() == null) { prepared = true; unfinished = false; return }
         prepared = false
         val encoders = try { arrayOf(Encoder(width, height), Encoder(width, height)) } catch (_: OutOfMemoryError) {
             slowUntilNs = System.nanoTime() + 30_000_000_000L
@@ -643,6 +653,7 @@ object PreviewCache {
                             null
                         }
                         val ms = (System.nanoTime() - began) / 1e6
+                        val drawnMs = state.engine.lastStillMs
                         if (pixels == null) {
                             if (++failures >= 5) break
                             plan.done(frame, true)
@@ -651,11 +662,11 @@ object PreviewCache {
                         failures = 0
                         frames++
                         drawMs += ms
-                        val heavy = plan.heavy(ms)
+                        val heavy = plan.heavy(drawnMs)
                         if (!keep()) break
                         if (heavy) {
                             // Light copies of the videos wait: until the frames are there, they take the graphics and the video chip away from them.
-                            if (++heavyFrames == 3) app.absentmotion.media.VideoProxies.preparing = true
+                            if (++heavyFrames == 3) VideoProxies.preparing = true
                             val encoder = encoders[heavyFrames and 1]
                             pending = frame to async(Dispatchers.Default) { encoder.encode(pixels, cell) }
                         } else if (key == next) light.set(frame)
@@ -667,20 +678,21 @@ object PreviewCache {
                 }
             }
             if (!full && failures < 5 && key == next && toDraw() == null) prepared = true
+            if (prepared || full || failures >= 5 && frames == 0) unfinished = false
         } catch (e: CancellationException) {
             throw e
         } catch (_: OutOfMemoryError) {
             slowUntilNs = System.nanoTime() + 30_000_000_000L
         } catch (e: Exception) {
             Log.w(TAG, "background preview failed", e)
-            app.absentmotion.library.WorkLog.add("preparing failed: ${e.javaClass.simpleName}")
+            WorkLog.add("preparing failed: ${e.javaClass.simpleName}")
             slowUntilNs = System.nanoTime() + 10_000_000_000L
         } finally {
-            app.absentmotion.media.VideoProxies.preparing = false
+            VideoProxies.preparing = false
             preparing = null
             encoders.forEach { it.bitmap.recycle() }
             revise(force = true)
-            if (heavyFrames > 0 || failures > 0) app.absentmotion.library.WorkLog.add("preparing: %d frames in %.1f s, %.0f ms each at %dx%d, ready %d%%%s%s%s".format(java.util.Locale.ROOT,
+            if (heavyFrames > 0 || failures > 0) WorkLog.add("preparing: %d frames in %.1f s, %.0f ms each at %dx%d, ready %d%%%s%s%s".format(java.util.Locale.ROOT,
                 frames, (System.nanoTime() - started) / 1e9, drawMs / frames.coerceAtLeast(1), width, height, (plan.progress * 100).toInt(),
                 if (rushing) ", whole project asked for" else "", if (full) ", storage full" else "", if (failures > 0) ", $failures not drawn" else ""))
             if (frames > 0) Log.i(TAG, "background drawn=%d kept=%d size=%dx%d bytes=%d ms=%d drawAvg=%.1f progress=%.2f done=%b full=%b".format(
