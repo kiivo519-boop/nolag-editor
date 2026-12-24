@@ -14,6 +14,9 @@ SECONDS = 6
 # The app's own folder: a folder that adb makes on the shared storage before the first start is closed to the app.
 DEVICE_DIR = "/data/data/%s/files/bench" % PKG
 STACKS = {
+    "tracks": ["blobtrack", "blobtrack"],
+    "aura": ["liveoutline", "fireaura"],
+    "looks": ["deepglow", "autoshake", "ascii"],
     "clean": [],
     "user": ["deepglow", "autoshake"],
     "many": ["deepglow", "autoshake", "ascii", "blobtrack", "blobtrack", "liveoutline", "fireaura"],
@@ -87,6 +90,9 @@ def main():
                     args.label, stack, wait, r["phase"], r["previewFps"], r["renderP50"], r["renderP95"], r["distinct"], r["advanced"], r.get("prepared", 0)), flush=True)
                 print("    the interface: %d repaints in %.1f s, a repaint %.0f ms (p95 %.0f), of it drawing %.0f, sync %.0f, graphics %.0f" % (
                     r.get("uiFrames", 0), r["seconds"], *(r.get(k) or 0 for k in ("uiP50", "uiP95", "uiDrawP50", "uiSyncP50", "uiGpuP50"))), flush=True)
+            if found and not any(r["distinct"] for r in found):
+                pid = adb("shell", "pidof", PKG).strip()
+                print("    nothing shown:\n" + "\n".join("      " + line[6:240] for line in adb("logcat", "-d", "--pid=" + pid, "*:I").splitlines()[-60:]), flush=True)
             for line in adb("shell", "run-as", PKG, "cat", "files/worklog.txt").splitlines()[-14:]:
                 if any(word in line for word in ("played", "preparing", "closed at")):
                     print("    log: " + line[:300], flush=True)
