@@ -54,6 +54,9 @@ jobs:
         run: |
           mkdir -p pc/build/native && touch pc/build/native/libamdesktop.so
           cd pc && ./gradlew --no-daemon test -x nativeBuild --tests "app.absentmotion.pc.Cloud*" --tests "app.absentmotion.pc.GoogleSignInTest"
+      - name: How it looks
+        if: always()
+        run: for f in pc/build/ui-shots/cloud/*.png; do [ -f "$f" ] || continue; echo "SHOT $f"; base64 -w0 "$f"; echo; done
       - name: What went wrong
         if: failure()
         run: python3 -c "import glob,re,html;[print(html.unescape(t)[:3000]) for f in glob.glob('pc/build/test-results/test/*.xml') for t in re.findall(r'<failure message=.*?</failure>',open(f).read(),re.S)]"

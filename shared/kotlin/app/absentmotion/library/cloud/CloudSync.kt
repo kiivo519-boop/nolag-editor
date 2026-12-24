@@ -61,6 +61,9 @@ object CloudSync {
     var available by globalState { mutableStateOf(false) }
         private set
 
+    /** Shows the settings in a given state, for tests. */
+    internal fun pretend(view: CloudView) { available = true; this.view = view }
+
     private const val MOBILE = "cloudMobile"
     private const val POLL_MS = 40_000L
     private const val PERIOD_MS = 1_500L
