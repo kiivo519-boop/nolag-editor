@@ -5,7 +5,7 @@ on:
     inputs:
       tests:
         description: Gradle test filters, separated by spaces
-        default: 'app.absentmotion.editor.* app.absentmotion.media.* app.absentmotion.effects.*'
+        default: 'app.absentmotion.*'
   push:
     branches: ['work/**']
 
@@ -30,7 +30,7 @@ jobs:
           cache-read-only: false
       - name: Compile and test
         env:
-          TESTS: ${{ inputs.tests || 'app.absentmotion.editor.* app.absentmotion.media.* app.absentmotion.effects.*' }}
+          TESTS: ${{ inputs.tests || 'app.absentmotion.*' }}
         run: |
           set -f
           args=""; for t in $TESTS; do args="$args --tests $t"; done
