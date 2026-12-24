@@ -179,7 +179,11 @@ jobs:
           back=$(python3 -c "import json; m=json.load(open('mark.json')); print(('http://127.0.0.1:%d/?state=%s'+chr(92)+'&code=made-up') % (m['port'], m['state']))")
           adb shell am freeze --sticky $P; echo "after a forced sleep: $(frozen)"
           adb shell am start -a android.intent.action.VIEW -d "$back" > /dev/null; sleep 6; shot asleep
-          adb shell am unfreeze --sticky $P; adb shell am start -n $P/app.absentmotion.MainActivity > /dev/null; sleep 8; shot awake
+          adb root > /dev/null; sleep 4; pid=$(adb shell pidof $P | tr -d '\r')
+          sleeping() { echo "$1: frozen=$(adb shell "cat /sys/fs/cgroup$(adb shell cat /proc/$pid/cgroup | tr -d '\r' | grep '^0:' | cut -d: -f3)/cgroup.freeze" 2>&1 | tr -d '\r')"; adb shell "ss -tnlp 2>/dev/null | grep $pid; ss -tn 2>/dev/null | grep 127.0.0.1" | head -8; }
+          sleeping "asleep"; adb shell am unfreeze --sticky $P; sleep 1; sleeping "woken"
+          for i in 1 2 3 4; do sleep 5; echo "$((i * 5)) s: $(adb shell cat /data/data/$P/files/worklog.txt | grep -c 'came back') answers"; done; sleeping "later"; shot awake
+          adb shell am start -n $P/app.absentmotion.MainActivity > /dev/null; sleep 5
           adb shell run-as $P cat files/worklog.txt | grep -E "cloud|started" | tail -5
           echo "THE NEW ONE AGAIN:"; adb install -r apk/new.apk
           echo "THE OLD ONE AFTER THAT (must be refused):"; adb install -r apk/old.apk
