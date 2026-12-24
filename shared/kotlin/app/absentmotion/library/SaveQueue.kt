@@ -79,6 +79,7 @@ class ProjectSaver(
             throw e
         }
         recovery.clear(id)
+        app.absentmotion.library.cloud.CloudSync.saved(id)
         runCatching { store.versions.snapshot(id, scene, SNAPSHOT_GAP_MS) }
     }, failed, { ms -> writeMs.set(ms) })
 

@@ -69,8 +69,13 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-arm64-${{ github.run_id }}
           restore-keys: ccache-arm64-
+      - name: Put in the app's entry at Google
+        env:
+          GOOGLE_CLIENT: ${{ secrets.GOOGLE_CLIENT }}
+        run: if [ -n "$GOOGLE_CLIENT" ]; then printf '%s' "$GOOGLE_CLIENT" > shared/assets/google.txt; else echo "none yet, so this build has no sign-in"; fi
       - name: Build the APK
         env:
+          SIGN_SECRET: ${{ secrets.SIGN_SECRET }}
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
           CCACHE_DIR: /home/runner/.cache/ccache
@@ -78,10 +83,11 @@ jobs:
         run: |
           rm -rf third_party/whisper.cpp/models third_party/whisper.cpp/examples third_party/whisper.cpp/bindings third_party/ncnn/examples third_party/ncnn/benchmark third_party/ncnn/python third_party/ncnn/images
           printf 'storeFile=signing/test.jks\nstorePassword=testbuild\nkeyAlias=test\nkeyPassword=testbuild\n' > signing.properties
-          ./gradlew --no-daemon :app:assembleFossRelease
+          env -u SIGN_SECRET ./gradlew --no-daemon :app:assembleFossRelease
           ccache -s | head -8
           mkdir -p dist
           cp android/build/outputs/apk/foss/release/*.apk "dist/nolag-android-${GITHUB_RUN_NUMBER}.apk"
+          tools/sign_apk.sh dist/*.apk
           ls -l dist
       - name: Publish
         if: github.event_name == 'push' || inputs.release

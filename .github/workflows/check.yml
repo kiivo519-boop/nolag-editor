@@ -50,3 +50,5 @@ jobs:
           cache-read-only: false
       - name: Compile the desktop app
         run: cd pc && ./gradlew --no-daemon compileKotlin
+      - name: The exchange between devices
+        run: cd pc && ./gradlew --no-daemon test --tests "app.absentmotion.pc.CloudEngineTest" --tests "app.absentmotion.pc.GoogleSignInTest"

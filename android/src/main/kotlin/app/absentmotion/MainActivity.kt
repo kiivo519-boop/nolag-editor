@@ -524,6 +524,7 @@ class MainActivity : ComponentActivity() {
         app.absentmotion.ui.home.DeviceSend.importer = sendImporter
         app.absentmotion.ui.home.DeviceSend.opener = sendOpener
         app.absentmotion.ui.home.DeviceSend.changed = sendChanged
+        app.absentmotion.library.cloud.CloudSync.install(this) { editor?.projectId }
     }
 
     private fun updateVisible() = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
@@ -866,7 +867,7 @@ class MainActivity : ComponentActivity() {
 
     private fun prepareOpenedProject(id: String, scene: Scene, path: List<Long>): EditorState {
         val saver = ProjectSaver(id, store, recovery, failed = { runOnUiThread { Toast.makeText(this, getString(R.string.home_save_project_failed), Toast.LENGTH_LONG).show() } })
-        return EditorState(id, scene, store, engine, settings, saver).also { next -> path.forEach(next::enterGroup); installFonts(next); CrashLogs.opened(scene) }
+        return EditorState(id, scene, store, engine, settings, saver).also { next -> path.forEach(next::enterGroup); installFonts(next); CrashLogs.opened(scene); app.absentmotion.library.cloud.CloudSync.opened(id, scene) }
     }
 
     private fun collectMedia(id: String) {
@@ -1101,6 +1102,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.absentmotion.export.ImportRun.visible = true
+        app.absentmotion.library.cloud.CloudSync.visible(true)
     }
 
     override fun onStop() {
@@ -1108,6 +1110,7 @@ class MainActivity : ComponentActivity() {
         app.absentmotion.export.ImportRun.visible = false
         // Leaving ends a gesture that was under way, after onPause wrote the project down.
         editor?.let { it.playing = false; engine.audio?.stop(); it.saver.flush() }
+        app.absentmotion.library.cloud.CloudSync.visible(false)
     }
 
     override fun onDestroy() {

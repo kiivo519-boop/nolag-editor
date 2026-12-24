@@ -193,6 +193,25 @@ object VideoProxies {
     private fun alphaVideo(context: Context, uri: String): Boolean =
         runCatching { sourceInfo(context, uri).alpha }.getOrDefault(false) || !PlatformFeatures.desktop && runCatching { ffampAlpha(context, Uri.parse(openableUri(uri))) }.getOrDefault(false)
 
+    private const val LIGHT_SIDE = 480
+
+    /** Writes a small copy of a video with the same frames and the sound, to be shown until the original is here; false when it has none. */
+    internal fun lightCopy(context: Context, uri: String, out: File, cancelled: () -> Boolean): Boolean = try {
+        val info = sourceInfo(context, uri)
+        if (!makeable(context, uri) || info.hdr || min(info.width, info.height) <= LIGHT_SIDE) false else {
+            val made = if (PlatformFeatures.desktop) {
+                val (width, height) = ProxyRules.size(info.width, info.height, LIGHT_SIDE, true)
+                makeProxyOnDesktop(uri, out, width, height, ProxyRules.bitrate(width, height, info.fps), info.durationUs, { waitWhilePlaying(cancelled); cancelled() }, {}, sound = true)
+            } else app.absentmotion.ai.AudioCopy(context, uri).use { sound ->
+                transcode(context, uri, out, cancelled, plan = { w, h, fps -> proxyPlan(w, h, fps, LIGHT_SIDE, true) }, rotation = info.rotation, sound = sound, hold = { waitWhilePlaying(cancelled) }, progress = {})
+            }
+            made && !cancelled() && ProxyRules.sameFrames(VideoSources.timestamps(context, uri), VideoSources.timestamps(context, Uri.fromFile(out).toString()))
+        }
+    } catch (e: Exception) {
+        Log.w("AMProxy", "no small copy of $uri", e)
+        false
+    }
+
     fun among(context: Context, uris: Collection<String>): Set<String> = uris.filterTo(HashSet()) { has(context, it) }
 
     internal fun busy(uri: String): Boolean = synchronized(stateLock) { uri in queued }

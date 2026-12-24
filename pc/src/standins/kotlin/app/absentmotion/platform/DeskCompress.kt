@@ -11,10 +11,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 
-fun makeProxyOnDesktop(uri: String, out: File, width: Int, height: Int, bitrate: Int, durationUs: Long, cancelled: () -> Boolean, progress: (Float) -> Unit): Boolean {
+fun makeProxyOnDesktop(uri: String, out: File, width: Int, height: Int, bitrate: Int, durationUs: Long, cancelled: () -> Boolean, progress: (Float) -> Unit, sound: Boolean = false): Boolean {
     val input = android.net.Uri.parse(uri).toFile() ?: throw java.io.FileNotFoundException(uri)
     return try {
-        MediaEngine.current.compress(input, VideoJob(width, height, 0, bitrate, 0, false, 0, proxy = true), false, durationUs, out, 0, 0, progress) { !cancelled() }
+        MediaEngine.current.compress(input, VideoJob(width, height, 0, bitrate, if (sound) 128 else 0, false, 0, proxy = true), sound, durationUs, out, 0, 0, progress) { !cancelled() }
         true
     } catch (_: java.util.concurrent.CancellationException) { false }
 }

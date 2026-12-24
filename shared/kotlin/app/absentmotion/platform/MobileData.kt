@@ -41,6 +41,9 @@ object MobileData {
             !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }.getOrDefault(false)
 
+    /** Whether the only connection is a mobile one. */
+    fun only(): Boolean = context?.let(::cellular) == true
+
     fun check(quiet: Boolean = false) {
         val app = context ?: return
         if (allowed || !app.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean(KEY, true) || !cellular(app)) return
