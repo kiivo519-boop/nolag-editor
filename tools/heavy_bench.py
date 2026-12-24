@@ -12,7 +12,7 @@ import perf_bench
 SECONDS = 6
 STACKS = {
     "clean": [],
-    "shake": ["autoshake", "rgbsplit", "directionalblur"],
+    "user": ["deepglow", "autoshake"],
     "heavy": ["autoshake", "glow", "directionalblur", "chromaticzoomblur", "turbulentdisplace", "rgbsplit"],
 }
 
@@ -46,16 +46,19 @@ def main():
                 "--ei", "bench", SECONDS - 1, "--ei", "benchwait", wait)
             until = time.time() + 150 + wait
             log = ""
-            while time.time() < until and not log.rstrip().endswith("done"):
+            while time.time() < until and "AMBench : done" not in log and "AMBench: done" not in log:
                 time.sleep(2)
-                log = adb("logcat", "-d", "-s", "AMBench")
-            found = [json.loads(line[line.index("{"):]) for line in log.splitlines() if "{" in line]
+                log = adb("logcat", "-d", "-s", "AMBench", "AMCache", "AMProxy")
+            found = [json.loads(line[line.index("{"):]) for line in log.splitlines() if "AMBench" in line and "{" in line]
+            for line in log.splitlines():
+                if "AMCache" in line or "AMProxy" in line:
+                    print("    " + line[6:18] + " " + line.split(": ", 1)[-1][:200], flush=True)
             if not found:
                 print("%s %s wait %d: no result" % (args.label, stack, wait))
                 print(adb("logcat", "-d", "-t", "60", "*:E"), file=sys.stderr)
             for r in found:
-                print("%s %s wait %d %s: %.1f fps, frame %.0f ms (p95 %.0f), shown %d of %d" % (
-                    args.label, stack, wait, r["phase"], r["previewFps"], r["renderP50"], r["renderP95"], r["distinct"], r["advanced"]), flush=True)
+                print("%s %s wait %d %s: %.1f fps, frame %.0f ms (p95 %.0f), shown %d of %d, prepared %d" % (
+                    args.label, stack, wait, r["phase"], r["previewFps"], r["renderP50"], r["renderP95"], r["distinct"], r["advanced"], r.get("prepared", 0)), flush=True)
             if wait == args.waits[-1]:
                 (args.work / ("%s-%s.png" % (args.label, stack))).write_bytes(screen())
 

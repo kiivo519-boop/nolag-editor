@@ -213,7 +213,7 @@ class PreviewCacheTest {
     }
 
     @Test fun decodedPlaybackFramesAreChargedToTheBudget() {
-        assertEquals(38 * mib - 5 * 4L * 1000 * 500, storeBudget(38 * mib, 1000, 500))
+        assertEquals(38 * mib - 7 * 4L * 1000 * 500, storeBudget(38 * mib, 1000, 500))
         assertEquals(10 * mib / 4, storeBudget(10 * mib, 1920, 1080))
     }
 

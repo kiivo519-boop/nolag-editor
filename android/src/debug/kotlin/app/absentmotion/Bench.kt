@@ -29,12 +29,16 @@ internal suspend fun runBench(activity: Activity, state: EditorState, seconds: I
         RenderStats.take()
         synchronized(ui) { ui.values.forEach { it.clear() } }
         RenderStats.recording = true
+        val player = app.absentmotion.editor.PreviewCache.player
+        val shows = player?.shows ?: 0L
         val started = System.nanoTime()
         val advanced = run()
         val elapsed = (System.nanoTime() - started) / 1e9
         RenderStats.recording = false
-        val (renders, distinct) = RenderStats.take()
-        val result = JSONObject().put("phase", name).put("seconds", elapsed).put("advanced", advanced)
+        val prepared = if (app.absentmotion.editor.PreviewCache.player === player) ((player?.shows ?: 0L) - shows).toInt() else 0
+        val (renders, live) = RenderStats.take()
+        val distinct = live + prepared
+        val result = JSONObject().put("prepared", prepared).put("phase", name).put("seconds", elapsed).put("advanced", advanced)
             .put("renders", renders.size).put("distinct", distinct).put("previewFps", distinct / elapsed)
             .put("renderP50", renders.percentile(50)).put("renderP95", renders.percentile(95)).put("renderMax", renders.maxOrNull() ?: 0.0)
         synchronized(ui) {

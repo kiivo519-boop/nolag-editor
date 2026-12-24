@@ -140,7 +140,7 @@ jobs:
           [ "${{ inputs.speed }}" = true ] && for name in before after; do
             adb uninstall app.absentmotion > /dev/null || true
             adb install -g out/$name.apk
-            [ $name = after ] && waits="0 40" || waits="0"
+            [ $name = after ] && waits="0 12 60" || waits="0"
             python3 tools/heavy_bench.py work --label $name --waits $waits | tee -a results.txt
           done
           cp work/*.png shots/ || true; touch results.txt
