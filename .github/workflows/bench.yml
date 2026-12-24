@@ -23,6 +23,9 @@ on:
       screen:
         description: The width of the emulator's screen; a small one is repainted often enough to see the app's own limit
         default: '540'
+      fps:
+        description: The rate of the project that is played
+        default: '30'
       only:
         description: Of the pictures' checks, only this one (times)
         default: ''
@@ -158,7 +161,7 @@ jobs:
           [ ${{ matrix.what }} = speed ] && for name in before after; do
             adb uninstall app.absentmotion > /dev/null || true
             adb install -g out/$name.apk
-            python3 tools/heavy_bench.py work --label $name --stacks user --waits $([ $name = after ] && echo 12 60 150 || echo 0) | tee -a results.txt
+            python3 tools/heavy_bench.py work --label $name --stacks user --fps ${{ inputs.fps }} --waits $([ $name = after ] && echo 12 60 150 || echo 0) | tee -a results.txt
           done
           cp work/*.png shots/ || true; touch results.txt
           if [ ${{ matrix.what }} = shots ]; then

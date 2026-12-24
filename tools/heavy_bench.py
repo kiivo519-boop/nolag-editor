@@ -34,11 +34,11 @@ def added(name):
     return '<effect id="absent.%s">%s</effect>' % (name, values)
 
 
-def scene(stack, name, size):
+def scene(stack, name, size, fps=30):
     effects = "".join(added(e) for e in STACKS[stack])
     layer = video_layer(0, name, *size).replace("</shape>", effects + "</shape>").replace("480,270", "1080,1920").replace(perf_bench.DEVICE_DIR, DEVICE_DIR)
     media = '<media uri="file://%s/%s" type="video/mp4" width="%d" height="%d" duration="%d" fps="30"/>' % (DEVICE_DIR, name, *size, SECONDS * 1000000)
-    return ('<scene title="%s" width="1080" height="1920" fps="30" totalTime="%d" bgcolor="#ff000000">%s%s</scene>' % (stack, SECONDS * 1000, media, layer))
+    return ('<scene title="%s" width="1080" height="1920" fps="%d" totalTime="%d" bgcolor="#ff000000">%s%s</scene>' % (stack, fps, SECONDS * 1000, media, layer))
 
 
 def main():
@@ -47,6 +47,7 @@ def main():
     parser.add_argument("--label", required=True)
     parser.add_argument("--stacks", nargs="+", default=list(STACKS), choices=list(STACKS))
     parser.add_argument("--waits", type=int, nargs="+", default=[0])
+    parser.add_argument("--fps", type=int, default=30, help="the project's rate; a low one shows whether prepared frames keep up on a screen that repaints slowly")
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     perf_bench.LENGTH = SECONDS * 1000
@@ -55,7 +56,7 @@ def main():
     for stack in args.stacks:
         for wait in args.waits:
             xml = args.work / "heavy.xml"
-            xml.write_text(scene(stack, "heavy.mp4", (1080, 1920)))
+            xml.write_text(scene(stack, "heavy.mp4", (1080, 1920), args.fps))
             put(xml, "heavy.xml")
             adb("shell", "am", "force-stop", PKG)
             adb("logcat", "-c")
@@ -81,6 +82,9 @@ def main():
                     args.label, stack, wait, r["phase"], r["previewFps"], r["renderP50"], r["renderP95"], r["distinct"], r["advanced"], r.get("prepared", 0)), flush=True)
                 print("    the interface: %d repaints in %.1f s, a repaint %.0f ms (p95 %.0f), of it drawing %.0f, sync %.0f, graphics %.0f" % (
                     r.get("uiFrames", 0), r["seconds"], *(r.get(k) or 0 for k in ("uiP50", "uiP95", "uiDrawP50", "uiSyncP50", "uiGpuP50"))), flush=True)
+            for line in adb("shell", "run-as", PKG, "cat", "files/worklog.txt").splitlines()[-14:]:
+                if any(word in line for word in ("played", "preparing", "closed at")):
+                    print("    log: " + line[:260], flush=True)
             if wait == args.waits[-1]:
                 (args.work / ("%s-%s.png" % (args.label, stack))).write_bytes(screen())
 
