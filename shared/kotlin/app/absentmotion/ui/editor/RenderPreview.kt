@@ -220,6 +220,7 @@ private fun PlaybackWatch(state: EditorState) {
     LaunchedEffect(state.playing) {
         if (!state.playing) return@LaunchedEffect
         val shown = ShownFrames(state)
+        PreviewCache.player?.takeUnpackMs()
         val meter = FpsMeter(state.scene.fps, state.frame, shown.count(), System.nanoTime())
         val started = System.nanoTime()
         var slowest = 0.0
@@ -239,8 +240,8 @@ private fun PlaybackWatch(state: EditorState) {
             val seconds = (System.nanoTime() - started) / 1e9
             last?.let { reading ->
                 val total = shown.live + shown.cached
-                WorkLog.add("played %.1f s at frame %d: %.1f of %d FPS, from %s to %d, dropped %d, prepared %d, drawn now %d, slowest %.0f ms, quality %s, copies %s; %s".format(java.util.Locale.ROOT,
-                    seconds, state.frame, total / seconds, reading.projectFps, if (lowest == Int.MAX_VALUE) "?" else "$lowest", highest, reading.dropped, shown.cached, shown.live, slowest,
+                WorkLog.add("played %.1f s at frame %d: %.1f of %d FPS, from %s to %d, dropped %d, prepared %d (%.1f ms to unpack), drawn now %d, slowest %.0f ms, quality %s, copies %s; %s".format(java.util.Locale.ROOT,
+                    seconds, state.frame, total / seconds, reading.projectFps, if (lowest == Int.MAX_VALUE) "?" else "$lowest", highest, reading.dropped, shown.cached, PreviewCache.player?.takeUnpackMs() ?: 0.0, shown.live, slowest,
                     state.settings.previewQuality.name, if (state.settings.useProxies) "on" else "off", projectSummary(state.scene).replace('\n', ' ')))
             }
         }

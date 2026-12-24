@@ -299,6 +299,15 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
         private set
     @Volatile var shows = 0L
         private set
+    private val unpacked = java.util.concurrent.atomic.AtomicLong()
+    private val unpackingNs = java.util.concurrent.atomic.AtomicLong()
+
+    /** How long a prepared frame took to unpack on average since the last call, for the work log. */
+    fun takeUnpackMs(): Double {
+        val count = unpacked.getAndSet(0)
+        val spent = unpackingNs.getAndSet(0)
+        return if (count == 0L) 0.0 else spent / 1e6 / count
+    }
     private val thread = HandlerThread("am-cache-decode").apply { start() }
     private val handler = Handler(thread.looper)
     private val decoded = HashMap<Int, Decoded>()
@@ -373,12 +382,15 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
         val bytes = store[frame] ?: return null
         if (!current(frame, version)) return null
         val reuse = synchronized(this) { victim() }
+        val began = System.nanoTime()
         val made = if (store.raw) {
             Decoded(null, (try { rawFrameImage(bytes, width, height) } catch (_: OutOfMemoryError) { null }) ?: return null)
         } else {
             val bitmap = decodeEncoded(bytes, reuse) ?: return null
             Decoded(bitmap, bitmap.asImageBitmap())
         }
+        unpackingNs.addAndGet(System.nanoTime() - began)
+        unpacked.incrementAndGet()
         synchronized(this) {
             if (closed || version != epoch.get()) {
                 made.bitmap?.recycle()
