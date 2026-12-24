@@ -6,15 +6,25 @@ import sys
 import time
 from pathlib import Path
 
-from perf_bench import DEVICE_DIR, PKG, adb, make_video, video_layer
+from perf_bench import PKG, adb, make_video, video_layer
 import perf_bench
 
 SECONDS = 6
+# The app's own folder: a folder that adb makes on the shared storage before the first start is closed to the app.
+DEVICE_DIR = "/data/data/%s/files/bench" % PKG
 STACKS = {
     "clean": [],
     "user": ["deepglow", "autoshake"],
     "heavy": ["autoshake", "glow", "directionalblur", "chromaticzoomblur", "turbulentdisplace", "rgbsplit"],
 }
+
+
+def put(path, name):
+    adb("push", path, "/data/local/tmp/" + name)
+    adb("shell", "chmod 644 /data/local/tmp/%s; run-as %s sh -c 'mkdir -p files/bench && cp /data/local/tmp/%s files/bench/%s'" % (name, PKG, name, name))
+    size = adb("shell", "run-as", PKG, "stat", "-c", "%s", "files/bench/" + name).strip()
+    if size != str(Path(path).stat().st_size):
+        sys.exit("cannot give the app %s: %s" % (name, size))
 
 
 def scene(stack, name, size):
@@ -33,13 +43,12 @@ def main():
     args.work.mkdir(parents=True, exist_ok=True)
     perf_bench.LENGTH = SECONDS * 1000
     make_video(args.work / "heavy.mp4", 1080, 1920, 30, "testsrc2")
-    adb("shell", "mkdir", "-p", DEVICE_DIR)
-    adb("push", args.work / "heavy.mp4", DEVICE_DIR + "/heavy.mp4")
+    put(args.work / "heavy.mp4", "heavy.mp4")
     for stack in STACKS:
         for wait in args.waits if stack == "user" else args.waits[-1:]:
             xml = args.work / "heavy.xml"
             xml.write_text(scene(stack, "heavy.mp4", (1080, 1920)))
-            adb("push", xml, DEVICE_DIR + "/heavy.xml")
+            put(xml, "heavy.xml")
             adb("shell", "am", "force-stop", PKG)
             adb("logcat", "-c")
             adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "xml", DEVICE_DIR + "/heavy.xml",
@@ -55,7 +64,8 @@ def main():
                     print("    " + line[6:18] + " " + line.split(": ", 1)[-1][:200], flush=True)
             if not found:
                 print("%s %s wait %d: no result" % (args.label, stack, wait))
-                print(adb("logcat", "-d", "-t", "60", "*:E"), file=sys.stderr)
+                print(adb("logcat", "-d", "-t", "60", "*:W"), flush=True)
+                sys.exit(1)
             for r in found:
                 print("%s %s wait %d %s: %.1f fps, frame %.0f ms (p95 %.0f), shown %d of %d, prepared %d" % (
                     args.label, stack, wait, r["phase"], r["previewFps"], r["renderP50"], r["renderP95"], r["distinct"], r["advanced"], r.get("prepared", 0)), flush=True)
