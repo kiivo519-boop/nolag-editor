@@ -42,7 +42,7 @@ def main():
             adb("push", xml, DEVICE_DIR + "/heavy.xml")
             adb("shell", "am", "force-stop", PKG)
             adb("logcat", "-c")
-            adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "xml", DEVICE_DIR + "/heavy.xml",
+            adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "xml", DEVICE_DIR + "/heavy.xml",
                 "--ei", "bench", SECONDS - 1, "--ei", "benchwait", wait)
             until = time.time() + 150 + wait
             log = ""

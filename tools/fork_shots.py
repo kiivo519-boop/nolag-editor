@@ -34,8 +34,8 @@ def main():
         adb("push", xml, DEVICE_DIR + "/shot.xml")
         for frame in (3, 24):
             adb("shell", "am", "force-stop", PKG)
-            adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "xml", DEVICE_DIR + "/shot.xml", "--ei", "frame", frame)
-            time.sleep(7)
+            adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "xml", DEVICE_DIR + "/shot.xml", "--ei", "frame", frame)
+            time.sleep(12)
             shot = subprocess.run(perf_bench.ADB + ["exec-out", "screencap", "-p"], capture_output=True).stdout
             (out / ("%02d.png" % n)).write_bytes(shot)
             print("%02d %s frame %d" % (n, effect, frame), flush=True)
@@ -50,14 +50,14 @@ def cutouts(out):
         adb("shell", "am", "force-stop", PKG)
         adb("logcat", "-c")
         adb("shell", "rm", "-f", DEVICE_DIR + "/bgremove.png")
-        adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "bgremove", DEVICE_DIR + "/two.jpg", "--ei", "runs", 1,
+        adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "bgremove", DEVICE_DIR + "/two.jpg", "--ei", "runs", 1,
             *(("--es", "at", "'%s'" % at) if at else ()))
         log = ""
         until = time.time() + 60
-        while time.time() < until and "bgremove " not in log:
+        while time.time() < until and "bgremove " not in log and "bgremove failed" not in log:
             time.sleep(2)
             log = adb("logcat", "-d", "-s", "AMTest")
-        print("cutout %s: %s" % (name, " ".join(line[33:260] for line in log.splitlines() if "bgremove" in line) or "no answer"), flush=True)
+        print("cutout %s: %s" % (name, "\n    ".join(line[33:260] for line in log.splitlines() if "AMTest" in line) or "no answer"), flush=True)
         adb("pull", DEVICE_DIR + "/bgremove.png", out / ("cutout-%s.png" % name))
 
 
