@@ -166,7 +166,7 @@ jobs:
           adb shell run-as $P kill -9 $pid; sleep 1; alive "right after it was killed"
           for i in $(seq 20); do adb shell pidof $P > /dev/null && break; sleep 2; done; sleep 4; alive "$((i * 2)) s later"
           adb shell run-as $P cat files/cloud/signin.json > mark.json; python3 -c "import json; m=json.load(open('mark.json')); print('the sign-in is remembered:', sorted(m))"
-          back=$(python3 -c "import json; m=json.load(open('mark.json')); print('http://127.0.0.1:%d/?state=%s\\&code=made-up' % (m['port'], m['state']))")
+          back=$(python3 -c "import json; m=json.load(open('mark.json')); print('http://127.0.0.1:%d/?state=%s'+chr(92)+'&code=made-up' % (m['port'], m['state']))")
           adb shell am start -a android.intent.action.VIEW -d "$back" > /dev/null; sleep 2; shot answered; sleep 8; shot back
           adb shell run-as $P cat files/worklog.txt | grep -E "cloud|started" | tail -12
           adb shell run-as $P ls files/cloud
@@ -174,9 +174,9 @@ jobs:
           # Phones also put what is behind to sleep: the system may not do that here, and an app that is put to sleep by force goes on when it is opened.
           adb shell device_config put activity_manager freeze_debounce_timeout 2000; adb shell settings put global cached_apps_freezer enabled
           frozen() { adb shell dumpsys activity processes | tr -d '\r' | grep -A60 "ProcessRecord{[^ ]* $(adb shell pidof $P | tr -d '\r'):" | grep -oE "isFrozen=[a-z]+|isPendingFreeze=[a-z]+" | sort -u | tr '\n' ' '; }
-          tap "Sign in with Google" 20; alive "a second sign-in"; adb shell input keyevent HOME; sleep 20; echo "put to sleep by the system behind other apps: $(frozen)"
+          open again; tap "Settings"; tap "Advanced settings"; tap "Google Drive"; tap "Sign in with Google" 20; alive "a second sign-in"; adb shell input keyevent HOME; sleep 20; echo "put to sleep by the system behind other apps: $(frozen)"
           adb shell run-as $P cat files/cloud/signin.json > mark.json
-          back=$(python3 -c "import json; m=json.load(open('mark.json')); print('http://127.0.0.1:%d/?state=%s\\&code=made-up' % (m['port'], m['state']))")
+          back=$(python3 -c "import json; m=json.load(open('mark.json')); print('http://127.0.0.1:%d/?state=%s'+chr(92)+'&code=made-up' % (m['port'], m['state']))")
           adb shell am freeze --sticky $P; echo "after a forced sleep: $(frozen)"
           adb shell am start -a android.intent.action.VIEW -d "$back" > /dev/null; sleep 6; shot asleep
           adb shell am unfreeze --sticky $P; adb shell am start -n $P/app.absentmotion.MainActivity > /dev/null; sleep 8; shot awake
