@@ -2344,7 +2344,7 @@ sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffec
 sk_sp<SkImageFilter> EffectRuntime::chain(const Scene& scene, const Layer& layer, double timeMs, const SkRect& area, const SkRect& seen,
                                           const SkRect& drawn, const SkMatrix& placed, sk_sp<SkImageFilter> content,
                                           sk_sp<SkImageFilter> below, int before, int from, const SkRect* window, float sourceInset,
-                                          const std::vector<SkRect>* stepCrops, const std::vector<float>* stepRadii, float sourceScale, bool cut) const {
+                                          const std::vector<SkRect>* stepCrops, const std::vector<float>* stepRadii, float sourceScale) const {
     const float sceneW = scene.width * tZoom, sceneH = scene.height * tZoom;
     const auto Value = [](const LayerEffect& e, const std::map<std::string, Anim>* defaults, const std::string& name, int i, float t, float fallback) {
         return am::Value(e, defaults, name, i, t, fallback) * ZoomParam(e.id, name);
@@ -2352,7 +2352,7 @@ sk_sp<SkImageFilter> EffectRuntime::chain(const Scene& scene, const Layer& layer
     const float t = layer.localTime(timeMs), seconds = (float)((layer.steppedMs(timeMs) - layer.startTime) / 1000.0);
     const float reach = tNearFrame ? std::max(seen.width(), seen.height()) : std::max({sceneW, sceneH, seen.width(), seen.height()});
     const SkRect copied = seen.makeOffset(-area.left(), -area.top());
-    const SkRect bounds = before >= 0 && from <= 0 && !cut ? copied.makeOutset(reach, reach) : copied;
+    const SkRect bounds = before >= 0 && from <= 0 ? copied.makeOutset(reach, reach) : copied;
     const int lift = liftAt(layer);
     int firstLift = -1;
     for (size_t k = 0; k < layer.effects.size(); k++) {
@@ -3128,10 +3128,10 @@ bool EffectRuntime::draw(SkCanvas* canvas, const Scene& scene, const Layer& laye
     }
     SkRect drawn = SkRect::MakeEmpty();
     const float around = bent ? margin : reaches(layer) ? std::max(bounds.width(), bounds.height()) / 4 : 0;
-    const auto eager = [&](const std::function<void(SkCanvas*)>& draw, SkRect* bounded, const SkRect& cull, bool flat = false) -> sk_sp<SkImageFilter> {
+    const auto eager = [&](const std::function<void(SkCanvas*)>& draw, SkRect* bounded, const SkRect& cull) -> sk_sp<SkImageFilter> {
         const SkMatrix m = canvas->getTotalMatrix();
         const std::function<void()>* outer = LayerBreak();
-        const bool graphite = canvas->recordingContext() == nullptr && canvas->recorder() != nullptr && (flat || (outer != nullptr && SmallMemory()));
+        const bool graphite = canvas->recordingContext() == nullptr && canvas->recorder() != nullptr && outer != nullptr && SmallMemory();
         if (!m.isScaleTranslate() || (canvas->recordingContext() == nullptr && !graphite)) return nullptr;
         SkMatrix full = m;
         full.preTranslate(at.left(), at.top());
@@ -3147,7 +3147,7 @@ bool EffectRuntime::draw(SkCanvas* canvas, const Scene& scene, const Layer& laye
             if (outer) (*outer)();
             if (direct) direct->flushAndSubmit(surface.get(), SmallMemory() ? GrSyncCpu::kYes : GrSyncCpu::kNo);
         };
-        if (outer || !graphite) SetLayerBreak(&step);
+        SetLayerBreak(&step);
         const bool longSide = dev.width() >= dev.height();
         const int side = longSide ? dev.width() : dev.height();
         const int strips = SmallMemory() && !graphite ? std::clamp((int)std::ceil((float)dev.width() * (float)dev.height() / 1.5e6f), 1, 16) : 1;
@@ -3538,45 +3538,6 @@ bool EffectRuntime::draw(SkCanvas* canvas, const Scene& scene, const Layer& laye
                     useTight = true;
                 }
             }
-        }
-    }
-    // An effect that reads what is below it several times would have all of that drawn anew for each of its passes, and
-    // with a few of them on top of each other the work multiplies. What is below such an effect is drawn once instead.
-    if (lift < 0 && !seesBehind && !capture && !bent && !useTight && !layer.projected) {
-        const auto rereads = [&](const LayerEffect& e, const Definition* d) { return e.id == "absent.glow" || (d && d->shader && (!d->passes.empty() || d->blurred)); };
-        sk_sp<SkImageFilter> flat;
-        int start = -1;
-        bool worth = false, whole = true;
-        for (int k = 0; k < (int)layer.effects.size(); k++) {
-            const LayerEffect& e = layer.effects[k];
-            if (e.hidden || (layer.video && e.id == "absent.datamosh")) continue;
-            const Definition* d = find(e.id);
-            if (e.id != kPuppet && !BuiltIn(e.id) && !(d && d->shader)) continue;
-            if (worth && whole && rereads(e, d)) {
-                const sk_sp<SkImageFilter> before = chained(scene, layer, timeMs, at, layerBounds, inside, placed, flat, under, k, start, nullptr, flat ? 0 : sourceInset,
-                                                            nullptr, nullptr, 1.0f, true);
-                sk_sp<SkImageFilter> drawnOnce = before ? eager([&](SkCanvas* c) {
-                    SkPaint p;
-                    p.setImageFilter(before);
-                    c->saveLayer(&layerBounds, &p);
-                    if (!flat) source(c);
-                    c->restore();
-                }, nullptr, layerBounds.makeOffset(-at.left(), -at.top()), true) : nullptr;
-                if (!drawnOnce) break;
-                flat = std::move(drawnOnce);
-                start = k;
-                worth = false;
-            }
-            // What a built-in effect leaves outside the frame can still be needed by the next one, so nothing is cut right after it.
-            whole = !BuiltIn(e.id) && e.id != kPuppet;
-            worth = worth || !(d && d->colorFilter);
-        }
-        if (flat) {
-            SkPaint paint;
-            paint.setImageFilter(chained(scene, layer, timeMs, at, layerBounds, inside, placed, std::move(flat), std::move(under), -1, start));
-            canvas->saveLayer(&layerBounds, &paint);
-            canvas->restore();
-            return true;
         }
     }
     sk_sp<SkImageFilter> filter = this->chain(scene, layer, timeMs, at, layerBounds, inside, placed, std::move(content), std::move(under), -1, reduced ? firstWrap : -1,

@@ -10,18 +10,6 @@ from perf_bench import PKG, adb
 HERE = Path(__file__).resolve().parent / "fork_effects"
 EFFECTS = ["schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack"]
 
-# Effects on top of each other, to see that drawing what lies below only once changes the time and not the picture.
-STACKED = {
-    "tracks": "blobtrack blobtrack",
-    "aura": "liveoutline fireaura",
-    "looks": "deepglow autoshake ascii",
-    "shaken-glow": "autoshake deepglow",
-    "many": "deepglow autoshake ascii blobtrack blobtrack liveoutline fireaura",
-    "builtin": "glow turbulentdisplace deepglow gaussianblur neonaura",
-    "tiled": "tiles rgbsplit deepglow blobtrack",
-    "colors": "schizomax breakcore softglow strobe liveoutline",
-}
-
 
 def scene(effect, picture):
     return ('<scene title="%s" width="1080" height="1080" fps="30" totalTime="3000" bgcolor="#ff202028">'
@@ -38,8 +26,6 @@ def main():
         put(HERE / name, name)
     if "times" in sys.argv:
         return times(out)
-    if "stacks" in sys.argv:
-        return times(out, {name: "".join(added(e) for e in effects.split()) for name, effects in STACKED.items()})
     lines = []
     for effect in ["none"] + EFFECTS:
         picture = "cut.png" if effect in ("fireaura", "neonaura", "liveoutline") else "full.png"
@@ -64,15 +50,14 @@ def main():
     cutouts(out)
 
 
-def times(out, cases=None):
+def times(out):
     """Every effect of ours, the glow and a few popular ones: the time of a frame and its picture, exactly as exported and in the quick preview at two sizes."""
     one = lambda name: added(name)
-    alone = {name: one(name) for name in ["deepglow", "autoshake"] + EFFECTS + ["glow", "gaussianblur", "directionalblur", "rgbsplit", "turbulentdisplace", "tiles", "outline"]}
-    alone["both"] = one("deepglow") + one("autoshake")
-    cases = cases or alone
+    cases = {name: one(name) for name in ["deepglow", "autoshake"] + EFFECTS + ["glow", "gaussianblur", "directionalblur", "rgbsplit", "turbulentdisplace", "tiles", "outline"]}
+    cases["both"] = one("deepglow") + one("autoshake")
     lines = []
     for name, effects in cases.items():
-        picture = "cut.png" if name in ("fireaura", "neonaura", "liveoutline", "outline", "aura") else "full.png"
+        picture = "cut.png" if name in ("fireaura", "neonaura", "liveoutline", "outline") else "full.png"
         xml = out / ("time-%s.xml" % name)
         xml.write_text(scene("deepglow", picture).replace('<effect id="absent.deepglow"/>', effects))
         put(xml, xml.name)
