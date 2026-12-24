@@ -69,7 +69,11 @@ private fun state(view: CloudView): String {
             CloudWork.LightUp -> stringResource(R.string.cloud_state_small)
             CloudWork.OriginalUp -> stringResource(R.string.cloud_state_originals, moved)
             CloudWork.Down -> stringResource(R.string.cloud_state_receiving, moved)
-            CloudWork.Idle -> stringResource(if (view.synced) R.string.cloud_state_done else R.string.cloud_state_projects)
+            CloudWork.Idle -> when {
+                !view.synced -> stringResource(R.string.cloud_state_projects)
+                view.projects == 0 -> stringResource(R.string.cloud_state_empty)
+                else -> stringResource(R.string.cloud_state_done, view.projects)
+            }
         }
     }
 }

@@ -50,7 +50,7 @@ enum class CloudProblem { Offline, DriveFull, NoRoom, SignInAgain, DriveOff, Oth
 
 class CloudView(
     val signedIn: Boolean = false, val email: String = "", val signingIn: Boolean = false, val work: CloudWork = CloudWork.Idle,
-    val done: Long = 0, val total: Long = 0, val problem: CloudProblem? = null, val synced: Boolean = false,
+    val done: Long = 0, val total: Long = 0, val problem: CloudProblem? = null, val synced: Boolean = false, val projects: Int = 0,
 )
 
 /** What only a phone needs for a sign-in: there the system may close the app while the browser is in front. */
@@ -317,7 +317,7 @@ object CloudSync {
     }
 
     private fun show(job: Job, account: Account, work: CloudWork, done: Long, total: Long, problem: CloudProblem?, synced: Boolean = view.synced) {
-        scope.launch { if (job.isActive) view = CloudView(true, account.email, false, work, done, total, problem, synced) }
+        scope.launch { if (job.isActive) view = CloudView(true, account.email, false, work, done, total, problem, synced, engine?.shared ?: 0) }
     }
 
     private suspend fun run(engine: CloudEngine, job: Job, account: Account) {
