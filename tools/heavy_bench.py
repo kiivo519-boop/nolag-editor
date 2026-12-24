@@ -35,7 +35,7 @@ def put(path, name):
 def added(name):
     """An effect as the app adds it: a parameter that means something else when it is missing is written out."""
     params = json.loads((Path(__file__).resolve().parent.parent / "shared/assets/effects" / (name + ".json")).read_text())["params"]
-    values = "".join('<property name="%s" type="float" value="%s"/>' % (p["id"], float(p["default"])) for p in params if "legacyDefault" in p)
+    values = "".join('<property name="%s" type="float" value="%s"/>' % (p["id"], float(p["default"])) for p in params if "legacyDefault" in p and isinstance(p["default"], (int, float)))
     return '<effect id="absent.%s">%s</effect>' % (name, values)
 
 
