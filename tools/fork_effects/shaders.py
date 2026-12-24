@@ -691,7 +691,11 @@ float sway(float x, float s) {
     return mix(h1(mod(i, 991.0) + s), h1(mod(i + 1.0, 991.0) + s), f * f * (3.0 - 2.0 * f)) * 2.0 - 1.0;
 }
 float2 fold(float2 uv) { return 1.0 - abs(1.0 - mod(uv, 2.0)); }
-half4 tap(float2 uv) { return image.eval(fold(uv) * (size - 1.0) + 0.5); }
+// The edges are mirrored only where the picture itself was; past it stands just what moved there.
+half4 tap(float2 uv, bool own) {
+    if (!own && (min(uv.x, uv.y) < 0.0 || max(uv.x, uv.y) > 1.0)) return half4(0.0);
+    return image.eval(fold(uv) * (size - 1.0) + 0.5);
+}
 half4 main(float2 xy) {
     float k = floor(kind + 0.5);
     float g = max(strength, 0.0);
@@ -768,19 +772,20 @@ half4 main(float2 xy) {
     float spread = rush * 0.45 + zoom * 0.22;
     half4 c = half4(0.0);
     float2 off = float2(drift, 0.0);
+    bool own = min(xy.x, xy.y) >= 0.0 && max(xy.x - box.x, xy.y - box.y) <= 0.0;
     if (spread > 0.004) {
         float jitter = fract(52.9829189 * fract(dot(xy, float2(0.06711056, 0.00583715))));
         for (int i = 0; i < 8; i++) {
             float2 q = 0.5 + (uv - 0.5) * (1.0 + spread * ((float(i) + jitter) / 8.0 - 0.5));
             float3 w = drift > 0.0002 ? (i < 3 ? float3(1.0, 0.0, 0.0) : (i < 5 ? float3(0.0, 1.0, 0.0) : float3(0.0, 0.0, 1.0))) : float3(1.0);
-            half4 s = tap(q + off * (w.x - w.z) * step(0.0002, drift));
+            half4 s = tap(q + off * (w.x - w.z) * step(0.0002, drift), own);
             c += drift > 0.0002 ? half4(s.rgb * half3(w * float3(0.33333, 0.5, 0.33333)), s.a * 0.125) : s * 0.125;
         }
     } else {
-        c = tap(uv);
+        c = tap(uv, own);
         if (drift > 0.0002) {
-            half4 r = tap(uv + off);
-            half4 b = tap(uv - off);
+            half4 r = tap(uv + off, own);
+            half4 b = tap(uv - off, own);
             c = half4(r.r, c.g, b.b, max(max(r.a, c.a), b.a));
         }
     }
