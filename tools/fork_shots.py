@@ -22,6 +22,8 @@ def scene(effect, picture):
 def main():
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
+    if "times" in sys.argv:
+        return times(out)
     for name in ("cut.png", "full.png"):
         put(HERE / name, name)
     lines = []
@@ -49,13 +51,16 @@ def main():
 
 
 def times(out):
-    """How long one frame of Deep Glow and Auto-Shake takes at two sizes, without any video."""
+    """How long one frame of Deep Glow takes with other settings and sizes, without any video."""
+    glow = lambda blur, *more: '<effect id="absent.deepglow"><property name="style" type="float" value="1"/><property name="blur" type="float" value="%s"/>%s</effect>' % (blur, "".join(more))
+    cases = {"none": "", "shake": added("autoshake"), "blur0": glow(0), "blur6": glow(6), "blur30": glow(30), "blur60": glow(60), "blur300": glow(300),
+             "outside0": glow(60, '<property name="outside" type="float" value="0"/>'), "both": added("deepglow") + added("autoshake")}
     lines = []
-    for name, tags in (("glow", ["deepglow"]), ("shake", ["autoshake"]), ("both", ["deepglow", "autoshake"])):
+    for name, effects in cases.items():
         xml = out / ("time-%s.xml" % name)
-        xml.write_text(scene("deepglow", "full.png").replace('<effect id="absent.deepglow"/>', "".join(added(t) for t in tags)))
+        xml.write_text(scene("deepglow", "full.png").replace('<effect id="absent.deepglow"/>', effects))
         put(xml, xml.name)
-        for width in (1080, 480, 480):
+        for width in (1080, 480, 240, 60) if name in ("blur0", "blur60") else (480,):
             lines.append("%s/%s 10 time-%s-%d %d" % (DEVICE_DIR, xml.name, name, width, width))
     (out / "times.txt").write_text("\n".join(lines) + "\n")
     put(out / "times.txt", "times.txt")
@@ -63,11 +68,12 @@ def times(out):
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "batch", DEVICE_DIR + "/times.txt")
     log = ""
-    until = time.time() + 120
+    until = time.time() + 240
     while time.time() < until and "batch done" not in log:
         time.sleep(3)
         log = adb("logcat", "-d", "-s", "AMTest")
-    print(log[-3000:], flush=True)
+    print(log, flush=True)
+    print(adb("logcat", "-d", "-s", "AMEngine", "skia", "AbsentMotion")[-3000:], flush=True)
 
 
 def cutouts(out):
