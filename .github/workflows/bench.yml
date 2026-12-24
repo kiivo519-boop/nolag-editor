@@ -5,7 +5,7 @@ on:
     inputs:
       before:
         description: Commit of the unchanged app
-        default: df6f87ee1
+        default: df6f87ee1a87e3270b39f58f1355479dad7a4063
       after:
         description: Commit to compare it with, the newest one if left empty
         default: ''
