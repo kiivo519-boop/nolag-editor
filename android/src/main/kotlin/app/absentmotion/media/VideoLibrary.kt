@@ -325,6 +325,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         const val SHARP_AFTER_MS = 200L
         const val SHARP_KEEP_MS = 1500L
         const val MAX_SPARE_DECODERS = 4
+        const val SLOW_READ_MS = 200L
     }
 
     private inner class Session(val id: Long, val uri: String) {
@@ -434,7 +435,13 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         }
 
         private suspend fun decode(request: Request, sample: VideoSample, exact: Boolean, full: Boolean = false) = decoderLock.withLock {
-            val source = show(request, sample, exact, full) ?: return@withLock
+            val asked = System.nanoTime()
+            val source = show(request, sample, exact, full)
+            if (!exact && request.playing) {
+                val tookMs = (System.nanoTime() - asked) / 1_000_000
+                if (source == null || tookMs >= SLOW_READ_MS) Log.d("AMVideo", "playing ${request.timeMs} ms: ${if (source == null) "no picture" else "read"} after $tookMs ms, now at ${latest?.timeMs}")
+            }
+            if (source == null) return@withLock
             trail(source, request, sample, exact)
         }
 

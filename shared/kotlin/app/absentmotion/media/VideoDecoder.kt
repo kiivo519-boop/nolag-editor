@@ -107,6 +107,7 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
     private var positioned = false
     private var skipped = false
     private var decodedTo = Long.MIN_VALUE
+    private var fedPts = Long.MIN_VALUE
     private var queued = false
     private var flushable = false
     private var format: MediaFormat
@@ -184,8 +185,8 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
 
     private fun decoded(decoder: MediaCodec, wanted: Long, exact: Boolean, obsolete: () -> Boolean): DecodedFrame? {
         val at = if (skipped) decodedTo else currentPts
-        if (!positioned || (if (skipped) wanted <= at else wanted < at) || wanted - at > 1_000_000 || outputEnded) reposition(decoder, wanted)
-        val keepFrom = if (wanted < currentPts) timestamps.keptFrom(wanted, behindCount) else Long.MAX_VALUE
+        if (!positioned || (if (skipped) wanted <= at else wanted < at) || outputEnded || wanted - at > 1_000_000 && !goesOn(wanted)) reposition(decoder, wanted)
+        val keepFrom = if (exact && wanted < currentPts) timestamps.keptFrom(wanted, behindCount) else Long.MAX_VALUE
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         var held = -1
         var heldPts = 0L
@@ -199,7 +200,8 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
                             decoder.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputEnded = true
                         } else {
-                            decoder.queueInputBuffer(index, 0, size, extractor.sampleTime, 0)
+                            fedPts = extractor.sampleTime
+                            decoder.queueInputBuffer(index, 0, size, fedPts, 0)
                             extractor.advance()
                         }
                         queued = true
@@ -250,6 +252,21 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
         colorRange = format.intOr(MediaFormat.KEY_COLOR_RANGE, colorRange)
     }
 
+    /**
+     * Whether decoding simply on is the shortest way to [wanted], as no key frame lies between.
+     * Going back to the last key frame would decode everything since once more, and playing never catches up with that.
+     */
+    private fun goesOn(wanted: Long): Boolean {
+        val fed = fedPts
+        if (fed == Long.MIN_VALUE) return false
+        if (inputEnded) return true
+        extractor.seekTo(wanted, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        if (extractor.sampleTime !in 0..fed) return false
+        while (extractor.sampleTime != fed) if (!extractor.advance()) return false
+        extractor.advance()
+        return true
+    }
+
     private fun reposition(decoder: MediaCodec, wanted: Long) {
         if (queued && flushable) decoder.flush()
         else if (queued) {
@@ -261,6 +278,7 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
         extractor.seekTo(wanted, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         inputEnded = false; outputEnded = false; queued = false; positioned = true; skipped = false
         decodedTo = extractor.sampleTime - 1
+        fedPts = Long.MIN_VALUE
         seeks++
     }
 
