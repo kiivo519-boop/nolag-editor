@@ -1,4 +1,6 @@
-# Contributing to AbsentMotion
+# Contributing
+
+This is Soft Motion, an unofficial fork of AbsentMotion. These are the original's rules, and they hold here too.
 
 ## Licence and originality
 

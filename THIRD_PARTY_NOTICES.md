@@ -989,6 +989,13 @@ The placeholder pictures of My Presets (`shared/assets/presets/placeholders/*.we
 `tools/preset_placeholders.py` from code: gradients, circles, rectangles and lines, with no photographs and no third-party
 art. They are original to AbsentMotion and covered by its own licence, so no notice or credit is needed.
 
+### Surfaces of Bump Map 2 and the tutorial's sample sound
+
+This fork draws the surfaces of the Bump Map 2 effect (`shared/assets/effects/bumpmap2-*.png`) and the sample sound of the tutorial
+(`shared/assets/tutorial/sound.m4a`) from code, with `tools/fork_effects/surfaces.py`: noise, waves and distances between points, with no
+photographs, recordings or third-party art. They replace the files of AbsentMotion 5.7.1 and are covered by the licence of this repository.
+The thumbnail of that effect is a render of these surfaces on the CC0 parrot photograph listed below.
+
 ### Effect thumbnail photos
 
 The effect thumbnails (`shared/assets/effects/thumb/*.webp`, 192 x 192 pixels) are rendered by

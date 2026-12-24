@@ -55,7 +55,7 @@ listing and the README; the macOS and Linux icons keep their own padded frame.
 ## This fork (Soft Motion)
 
 The launcher mark, the `Frames` and `Onion` icons in `DrawingIcons.kt` and the pictures of the effects Schizomax, Breakcore, Strobe,
-Fire Aura, Neon Aura, Live Outline and Blob Tracking are own work, Apache-2.0. The effect pictures are renders (`tools/fork_effects/thumbs.py`)
+Fire Aura, Neon Aura, Live Outline, Blob Tracking and Bump Map 2 are own work, Apache-2.0. The effect pictures are renders (`tools/fork_effects/thumbs.py`)
 on the CC0 parrot photograph already listed in `THIRD_PARTY_NOTICES.md`. The Toji Motion and Ultra Motion logos are not shipped in this fork.
 
 ## Icons

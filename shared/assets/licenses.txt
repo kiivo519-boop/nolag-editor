@@ -981,6 +981,11 @@ Preset placeholder pictures
 
 The placeholder pictures of My Presets (shared/assets/presets/placeholders/*.webp) are drawn by tools/preset_placeholders.py from code: gradients, circles, rectangles and lines, with no photographs and no third-party art. They are original to AbsentMotion and covered by its own licence, so no notice or credit is needed.
 
+Surfaces of Bump Map 2 and the tutorial's sample sound
+------------------------------------------------------
+
+This fork draws the surfaces of the Bump Map 2 effect (shared/assets/effects/bumpmap2-*.png) and the sample sound of the tutorial (shared/assets/tutorial/sound.m4a) from code, with tools/fork_effects/surfaces.py: noise, waves and distances between points, with no photographs, recordings or third-party art. They replace the files of AbsentMotion 5.7.1 and are covered by the licence of this repository. The thumbnail of that effect is a render of these surfaces on the CC0 parrot photograph listed below.
+
 Effect thumbnail photos
 -----------------------
 
@@ -4329,7 +4334,7 @@ LAUNCHER ICON
 THIS FORK (SOFT MOTION)
 -----------------------
 
-The launcher mark, the Frames and Onion icons in DrawingIcons.kt and the pictures of the effects Schizomax, Breakcore, Strobe, Fire Aura, Neon Aura, Live Outline and Blob Tracking are own work, Apache-2.0. The effect pictures are renders (tools/fork_effects/thumbs.py) on the CC0 parrot photograph already listed in THIRD_PARTY_NOTICES.md. The Toji Motion and Ultra Motion logos are not shipped in this fork.
+The launcher mark, the Frames and Onion icons in DrawingIcons.kt and the pictures of the effects Schizomax, Breakcore, Strobe, Fire Aura, Neon Aura, Live Outline, Blob Tracking and Bump Map 2 are own work, Apache-2.0. The effect pictures are renders (tools/fork_effects/thumbs.py) on the CC0 parrot photograph already listed in THIRD_PARTY_NOTICES.md. The Toji Motion and Ultra Motion logos are not shipped in this fork.
 
 ICONS
 -----
