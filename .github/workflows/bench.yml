@@ -35,8 +35,7 @@ jobs:
         run: |
           set +o pipefail
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" | tail -1
+          tools/sdk_install.sh "ndk;30.0.16248370"
           export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
           sudo apt-get install -y -q ninja-build clang > /dev/null
           tools/build_skia.sh x64
@@ -89,9 +88,7 @@ jobs:
         if: steps.made.outputs.cache-hit != 'true'
         run: |
           set +o pipefail
-          M="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$M" --licenses > /dev/null
-          "$M" "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.31.6" "ndk;30.0.16248370" | tail -1
+          tools/sdk_install.sh "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.31.6" "ndk;30.0.16248370"
           set -e
           sudo apt-get install -y -q ninja-build > /dev/null
           export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
@@ -127,9 +124,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sudo apt-get install -y -q ffmpeg > /dev/null
-          M="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$M" --licenses > /dev/null
-          "$M" "platform-tools" "emulator" "system-images;android-35;default;x86_64" | tail -1
+          tools/sdk_install.sh "platform-tools" "emulator" "system-images;android-35;default;x86_64"
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n bench -k "system-images;android-35;default;x86_64" -d pixel_6 > /dev/null
           emulator -avd bench -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &

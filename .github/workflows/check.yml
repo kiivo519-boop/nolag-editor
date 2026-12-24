@@ -22,9 +22,7 @@ jobs:
       - name: Android SDK packages
         run: |
           set +o pipefail
-          M="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$M" --licenses > /dev/null
-          "$M" "platforms;android-37.0" "build-tools;37.0.0" | tail -1
+          tools/sdk_install.sh "platforms;android-37.0" "build-tools;37.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
