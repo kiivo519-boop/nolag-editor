@@ -35,6 +35,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Before Skia is fetched: Skia carries a sample's wrapper that Gradle's list does not know and that is never run here.
+      - uses: gradle/actions/setup-gradle@v4
       - name: Android SDK packages
         run: |
           set +o pipefail
@@ -64,7 +66,6 @@ jobs:
           key: ${{ steps.skia.outputs.cache-primary-key }}
       - name: Put in the app's own name and logo
         run: python3 tools/brand.py
-      - uses: gradle/actions/setup-gradle@v4
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ccache
