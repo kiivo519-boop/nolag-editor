@@ -82,10 +82,6 @@
    "step": 1
   }
  ],
- "also": [
-  "color",
-  "distort"
- ],
  "aliases": [
   "preset",
   "edit presets",

@@ -30,8 +30,8 @@ class MoveEffectsTest {
     @Test fun theMoveCategoryHoldsTheMotionEffects() {
         val moves = catalog.listed("move").map { it.key }.toSet()
         assertEquals(setOf("autoshake", "randomdisplace", "randomjitter", "oscillate", "swing", "spin", "pulsesize",
-            "stretchaxis", "offset", "rastertransform", "movealongpath", "scaleassist", "facetrack", "objecttrack", "stabilizer", "beatzoom", "beatshake", "beatrotate"), moves)
-        assertEquals(setOf("stretchaxis", "offset", "rastertransform", "beatzoom", "beatshake", "beatrotate"), catalog.listed("move").filterNot { it.native && it.sksl == null }.map { it.key }.toSet())
+            "stretchaxis", "offset", "rastertransform", "movealongpath", "scaleassist", "facetrack", "objecttrack", "stabilizer", "beatzoom", "beatshake", "beatrotate", "hitpresets"), moves)
+        assertEquals(setOf("stretchaxis", "offset", "rastertransform", "beatzoom", "beatshake", "beatrotate", "hitpresets"), catalog.listed("move").filterNot { it.native && it.sksl == null }.map { it.key }.toSet())
         assertEquals("Move/Transform", EffectCatalog.Categories["move"])
     }
 

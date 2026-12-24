@@ -204,7 +204,7 @@ EFFECTS = [
              f("speed", "Changes Per Second", "Смен в секунду", "Змін за секунду", 0, 0, 30, 1),
              f("seed", "Seed", "Случайность", "Випадковість", 0, 0, 1000, 1)],
          sksl=S.FABRIC),
-    dict(id="hitpresets", name="Hit Presets", ru="Готовые пресеты", uk="Готові пресети", category="move", after="schizomax", also=["color", "distort"],
+    dict(id="hitpresets", name="Hit Presets", ru="Готовые пресеты", uk="Готові пресети", category="move", after="schizomax",
          aliases=["preset", "edit presets", "beat presets"],
          description="Ready looks for edits that hit on every beat: zoom, shake, flash, RGB, glitch, glow and whole sets such as Combo Hit and Explosion. One Strength setting drives everything in the set." + MARKS,
          dru="Готовые наборы для эдитов, которые бьют на каждый бит: зум, тряска, вспышка, RGB, глитч, свечение и целые комбо вроде «Комбо-удар» и «Взрыв». Одна «Сила» управляет всем набором сразу." + MARKS_RU,
