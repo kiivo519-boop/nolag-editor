@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Photographs the preview of each of the fork's own effects in a debug build on a device or emulator."""
-import subprocess
 import sys
 import time
 from pathlib import Path
 
-import perf_bench
 from heavy_bench import DEVICE_DIR, put
 from perf_bench import PKG, adb
 
@@ -26,20 +24,26 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     for name in ("cut.png", "full.png"):
         put(HERE / name, name)
-    n = 0
+    lines = []
     for effect in ["none"] + EFFECTS:
         picture = "cut.png" if effect in ("fireaura", "neonaura", "liveoutline") else "full.png"
-        xml = out / "scene.xml"
+        xml = out / (effect + ".xml")
         xml.write_text(scene(effect, picture))
-        put(xml, "shot.xml")
+        put(xml, effect + ".xml")
         for frame in (3, 24):
-            adb("shell", "am", "force-stop", PKG)
-            adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "xml", DEVICE_DIR + "/shot.xml", "--ei", "frame", frame)
-            time.sleep(12)
-            shot = subprocess.run(perf_bench.ADB + ["exec-out", "screencap", "-p"], capture_output=True).stdout
-            (out / ("%02d.png" % n)).write_bytes(shot)
-            print("%02d %s frame %d" % (n, effect, frame), flush=True)
-            n += 1
+            lines.append("%s/%s.xml %d shot-%02d 480" % (DEVICE_DIR, effect, frame, len(lines)))
+    (out / "batch.txt").write_text("\n".join(lines) + "\n")
+    put(out / "batch.txt", "batch.txt")
+    adb("logcat", "-c")
+    adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "batch", DEVICE_DIR + "/batch.txt")
+    log = ""
+    until = time.time() + 240
+    while time.time() < until and "batch done" not in log and "FATAL" not in log:
+        time.sleep(3)
+        log = adb("logcat", "-d", "-s", "AMTest", "AndroidRuntime")
+    print(log[-3000:], flush=True)
+    for n in range(len(lines)):
+        adb("pull", "/sdcard/Android/data/%s/files/shot-%02d.png" % (PKG, n), out / ("%02d.png" % n))
     cutouts(out)
 
 
