@@ -6,6 +6,9 @@ on:
       before:
         description: Commit of the unchanged app
         default: df6f87ee1
+      after:
+        description: Commit to compare it with, the newest one if left empty
+        default: ''
       speed:
         description: Measure the speed
         type: boolean
@@ -57,7 +60,7 @@ jobs:
           - name: before
             ref: ${{ inputs.before }}
           - name: after
-            ref: ${{ github.sha }}
+            ref: ${{ inputs.after || github.sha }}
     steps:
       - id: made
         uses: actions/cache/restore@v4
@@ -105,7 +108,11 @@ jobs:
   measure:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [speed, shots]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -116,30 +123,32 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: out
-          key: bench-apk-${{ github.sha }}
+          key: bench-apk-${{ inputs.after || github.sha }}
           fail-on-cache-miss: true
       - name: Measure
         run: |
-          set +o pipefail
+          set +e +o pipefail
+          [ "${{ inputs[matrix.what] }}" = true ] || exit 0
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          sudo apt-get install -y -q ffmpeg > /dev/null
+          sudo apt-get update -q > /dev/null; sudo apt-get install -y -q ffmpeg > /dev/null
           tools/sdk_install.sh "platform-tools" "emulator" "system-images;android-35;default;x86_64"
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n bench -k "system-images;android-35;default;x86_64" -d pixel_6 > /dev/null
           emulator -avd bench -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
-          timeout 300 adb wait-for-device
-          for i in $(seq 100); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+          timeout 240 adb wait-for-device
+          for i in $(seq 80); do up=$(timeout 10 adb shell getprop sys.boot_completed | tr -d '\r'); [ "$up" = 1 ] && break; sleep 3; done
+          echo "booted: $up after $SECONDS s"; [ "$up" = 1 ] || { tail -40 emulator.log; exit 1; }
           adb shell settings put global window_animation_scale 0
           mkdir shots
-          [ "${{ inputs.speed }}" = true ] && for name in before after; do
+          [ ${{ matrix.what }} = speed ] && for name in before after; do
             adb uninstall app.absentmotion > /dev/null || true
             adb install -g out/$name.apk
             [ $name = after ] && waits="0 12 60" || waits="0"
             python3 tools/heavy_bench.py work --label $name --waits $waits | tee -a results.txt
           done
           cp work/*.png shots/ || true; touch results.txt
-          if [ "${{ inputs.shots }}" = true ]; then
+          if [ ${{ matrix.what }} = shots ]; then
             adb uninstall app.absentmotion > /dev/null || true
             adb install -g out/after.apk
             python3 tools/fork_shots.py fx
@@ -153,4 +162,4 @@ jobs:
         if: always()
         with:
           path: shots
-          key: bench-shots-${{ github.run_id }}
+          key: bench-shots-${{ matrix.what }}-${{ github.run_id }}
