@@ -223,35 +223,60 @@ fun heavyFrameSize(sceneWidth: Int, sceneHeight: Int, fit: Float): Pair<Int, Int
 const val HEAVY_STRIDE = 3
 
 /**
- * The order in which heavy frames are prepared: every third one from the playhead on and then from the start, so the whole
- * project soon plays at a third of its rate, and after that the ones in between. A stretch that is quick to draw is only sampled,
- * unless [all] frames are wanted.
+ * The order in which heavy frames are prepared: one after another from the playhead on and then from the start, so that what is
+ * ready plays at the project's own rate. With [sparse] every third one comes first, and the whole project soon plays at a third
+ * of its rate: only good where drawing is slower than that. A stretch that is quick to draw is only sampled, unless [all] frames
+ * are wanted.
  */
-internal class HeavyFrames(last: Int, at: Int, fps: Int, private val all: Boolean = false) {
+internal class HeavyFrames(last: Int, at: Int, fps: Int, private val all: Boolean = false, private val sparse: Boolean = false) {
     private val end = last.coerceAtLeast(0)
     private val from = at.coerceIn(0, end)
-    private val limitMs = (600.0 / fps.coerceAtLeast(1)).coerceAtMost(20.0)
+    private val limitMs = (250.0 / fps.coerceAtLeast(1)).coerceAtMost(8.0)
     private val state = ByteArray(end + 1)
     private var settled = 0
     private var filling = false
     private var step = 0
-    private val samples = ((from..end step HEAVY_STRIDE).toList() + end + (0 until from step HEAVY_STRIDE)).distinct()
+    private var within = false
+    private val samples = if (sparse) ((from..end step HEAVY_STRIDE).toList() + end + (0 until from step HEAVY_STRIDE)).distinct() else emptyList()
 
     val progress: Float get() = settled.toFloat() / state.size
 
     fun next(): Int? {
         if (!filling) {
-            while (step < samples.size) if (state[samples[step]] == UNKNOWN) return samples[step] else step++
+            (if (sparse) sampled() else walked())?.let { return it }
             filling = true
             step = 0
         }
         while (step <= end) {
-            val frame = (from + step) % (end + 1)
+            val frame = frameAt(step)
             if (state[frame] == UNKNOWN) {
                 if (all || beside(frame, -1) == HEAVY || beside(frame, 1) == HEAVY) return frame
                 settle(frame, SKIPPED)
             }
             step++
+        }
+        return null
+    }
+
+    private fun frameAt(offset: Int): Int = (from + offset) % (end + 1)
+
+    private fun sampled(): Int? {
+        while (step < samples.size) if (state[samples[step]] == UNKNOWN) return samples[step] else step++
+        return null
+    }
+
+    private fun walked(): Int? {
+        while (step <= end) {
+            val frame = frameAt(step)
+            when (state[frame]) {
+                UNKNOWN -> return frame
+                HEAVY -> {
+                    // The part began between two samples.
+                    for (k in 1 until HEAVY_STRIDE) if (step >= k && state[frameAt(step - k)] == UNKNOWN) return frameAt(step - k)
+                    step++
+                }
+                else -> step = if (all) step + 1 else if (step < end) minOf(step + HEAVY_STRIDE, end) else end + 1
+            }
         }
         return null
     }
@@ -267,11 +292,30 @@ internal class HeavyFrames(last: Int, at: Int, fps: Int, private val all: Boolea
         state[frame] = kind
     }
 
-    fun heavy(ms: Double): Boolean = all || ms > limitMs
+    /** Frames whose time swings around the limit stay together: every change between prepared and live frames costs a hitch. */
+    fun heavy(ms: Double): Boolean {
+        within = ms > limitMs || within && ms > limitMs * 0.7
+        return all || within
+    }
 
     fun done(frame: Int, heavy: Boolean) = settle(frame, if (heavy) HEAVY else LIGHT)
 
     private companion object { const val UNKNOWN: Byte = 0; const val LIGHT: Byte = 1; const val HEAVY: Byte = 2; const val SKIPPED: Byte = 3 }
+}
+
+/** Whether drawing is so slow that playing every third frame prepared looks better: [liveFps] as measured, or else [drawMs] a frame. */
+internal fun standInsHelp(fps: Int, liveFps: Double?, drawMs: Double?): Boolean {
+    val third = fps.coerceAtLeast(1) / HEAVY_STRIDE.toDouble()
+    return if (liveFps != null) liveFps < third else drawMs != null && 700.0 / drawMs.coerceAtLeast(0.1) < third
+}
+
+/** Counts the live frames that were drawn unseen under prepared ones, to have the videos running when those end. */
+internal class HiddenRenders {
+    private var past = 0L
+    private var since = -1L
+    @Synchronized fun start(renders: Long) { if (since < 0) since = renders }
+    @Synchronized fun stop(renders: Long) { if (since >= 0) { past += (renders - since).coerceAtLeast(0L); since = -1L } }
+    @Synchronized fun count(renders: Long): Long = past + if (since < 0) 0L else (renders - since).coerceAtLeast(0L)
 }
 
 /** Runs of kept frames with the short gaps that a kept frame before them can fill. */
@@ -474,7 +518,7 @@ object PreviewCache {
         val now = System.nanoTime()
         if (force || now - revisedNs > 100_000_000L) { revisedNs = now; revision++ }
     }
-    fun runs(): List<IntRange> = if (!paused && (automatic || phase == Phase.Ready)) store?.runs()?.let { if (heavyOnly) bridged(it) else it }.orEmpty() else emptyList()
+    fun runs(): List<IntRange> = if (!paused && (automatic || phase == Phase.Ready)) store?.runs()?.let { if (heavyOnly && sparse) bridged(it) else it }.orEmpty() else emptyList()
     fun runsFor(state: EditorState): List<IntRange> =
         if (key?.let { cacheBarShows(it, keyOf(state), automatic && phase != Phase.Rendering) } == true) runs() else emptyList()
     var fit by globalState { mutableFloatStateOf(0f) }
@@ -509,17 +553,50 @@ object PreviewCache {
 
     fun stopRushing() { rushing = false }
 
+    /** Drawing is slower than a third of the project's rate, so a prepared frame also stands in for the two after it. */
+    var sparse by globalState { mutableStateOf(false) }
+        private set
+    private var livePace: Double? = null
+    internal val hidden = HiddenRenders()
+
+    /** How many frames a second were drawn live while nothing prepared was shown. */
+    fun notePace(fps: Int, liveFps: Double) {
+        if (!heavyOnly) return
+        livePace = liveFps
+        sparse = standInsHelp(fps, liveFps, null)
+    }
+
     /** The kept frame to show for [frame] while playing: itself, or one just before it until it is ready. */
     fun near(frame: Int): Int? {
         val kept = store ?: return null
         if (frame in kept) return frame
-        if (!heavyOnly || light[frame]) return null
+        if (!heavyOnly || !sparse || light[frame]) return null
         for (k in 1 until HEAVY_STRIDE) {
             if (frame - k < 0 || light[frame - k]) return null
             if (frame - k in kept) return frame - k
         }
         return null
     }
+
+    private fun runAt(frame: Int): IntRange? = runs().firstOrNull { frame in it }
+
+    /** Like [near], but not for a stretch shorter than half a second: changing to it and back costs more than it saves. */
+    fun playable(frame: Int): Int? {
+        val shown = near(frame) ?: return null
+        val scene = key?.scene
+        if (!heavyOnly || scene == null) return shown
+        val run = runAt(frame) ?: return null
+        return shown.takeIf { run.last - run.first >= scene.fps / 2 || run.last >= scene.lastFrame }
+    }
+
+    /** The prepared stretch is about to end and live frames follow it. */
+    fun runsOut(frame: Int): Boolean {
+        val scene = key?.scene ?: return false
+        if (!heavyOnly) return false
+        val run = runAt(frame) ?: return true
+        return run.last < scene.lastFrame && run.last - frame <= scene.fps * 2 / 3
+    }
+
     private val light = java.util.BitSet()
     private var preparedCell = 0f
     private var slowUntilNs = 0L
@@ -630,7 +707,11 @@ object PreviewCache {
     }
 
     private suspend fun prepareHeavy(state: EditorState, next: CacheKey, at: Int, width: Int, height: Int, cell: Float, built: FrameStore, current: () -> Boolean) {
-        val plan = HeavyFrames(next.scene.lastFrame, at, next.scene.fps, rushing)
+        // What earlier rounds made counts from the start, or the percentage would fall back after every touch.
+        fun planned() = HeavyFrames(next.scene.lastFrame, at, next.scene.fps, rushing, sparse).also {
+            for (frame in 0..next.scene.lastFrame) if (frame in built) it.done(frame, true) else if (light[frame]) it.done(frame, false)
+        }
+        var plan = planned()
         fun toDraw(): Int? {
             while (true) {
                 val frame = plan.next() ?: return null
@@ -649,6 +730,7 @@ object PreviewCache {
         var full = false
         var drawMs = 0.0
         var stillMs = 0.0
+        var quickestMs = Double.MAX_VALUE
         var lightRow = 0
         val started = System.nanoTime()
         try {
@@ -701,6 +783,12 @@ object PreviewCache {
                             if (++lightRow >= 20) VideoProxies.preparing = false
                         }
                         plan.done(frame, heavy)
+                        quickestMs = minOf(quickestMs, drawnMs)
+                        if (frames == 3 && livePace == null && standInsHelp(next.scene.fps, null, quickestMs) != sparse) {
+                            if (!keep()) break
+                            sparse = !sparse
+                            plan = planned()
+                        }
                         if (heavyFrames >= 3 || rushing) preparing = plan.progress
                         delay(1)
                     }
@@ -726,9 +814,9 @@ object PreviewCache {
             val waiting = failures > 0 && VideoProxies.progress.value.isNotEmpty()
             if (waiting && !saidWaiting) WorkLog.add("preparing waits for the light copy of a video")
             saidWaiting = waiting
-            if (heavyFrames > 0 || failures > 0 && !waiting) WorkLog.add("preparing: %d frames in %.1f s, %.0f ms each (%.0f to draw) at %dx%d, ready %d%%%s%s%s".format(java.util.Locale.ROOT,
+            if (heavyFrames > 0 || failures > 0 && !waiting) WorkLog.add("preparing: %d frames in %.1f s, %.0f ms each (%.0f to draw) at %dx%d, ready %d%%%s%s%s%s".format(java.util.Locale.ROOT,
                 frames, (System.nanoTime() - started) / 1e9, drawMs / frames.coerceAtLeast(1), stillMs / frames.coerceAtLeast(1), width, height, (plan.progress * 100).toInt(),
-                if (rushing) ", whole project asked for" else "", if (full) ", storage full" else "", if (failures > 0) ", $failures not drawn" else ""))
+                if (sparse) ", every third first" else "", if (rushing) ", whole project asked for" else "", if (full) ", storage full" else "", if (failures > 0) ", $failures not drawn" else ""))
             if (frames > 0) Log.i(TAG, "background drawn=%d kept=%d size=%dx%d bytes=%d ms=%d frameAvg=%.1f drawAvg=%.1f progress=%.2f done=%b full=%b".format(
                 frames, built.count, width, height, built.bytes, (System.nanoTime() - started) / 1_000_000, drawMs / frames, stillMs / frames, plan.progress, plan.next() == null, full))
         }
@@ -950,6 +1038,8 @@ object PreviewCache {
         phase = Phase.Empty
         progress = 0f
         automatic = false
+        sparse = false
+        livePace = null
         light.clear()
         slowUntilNs = 0L
         revise(force = true)

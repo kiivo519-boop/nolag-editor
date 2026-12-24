@@ -200,7 +200,8 @@ private class ShownFrames(private val state: EditorState) {
     var cached = 0L
         private set
     private val liveFrom = state.engine.renders
-    val live: Long get() = state.engine.renders - liveFrom
+    private val hiddenFrom = PreviewCache.hidden.count(liveFrom)
+    val live: Long get() = state.engine.renders.let { it - liveFrom - (PreviewCache.hidden.count(it) - hiddenFrom) }.coerceAtLeast(0L)
 
     fun count(): Long {
         val now = PreviewCache.player
@@ -240,6 +241,7 @@ private fun PlaybackWatch(state: EditorState) {
             val seconds = (System.nanoTime() - started) / 1e9
             last?.let { reading ->
                 val total = shown.live + shown.cached
+                if (shown.cached == 0L && shown.live >= 20 && seconds >= 1) PreviewCache.notePace(state.scene.fps, shown.live / seconds)
                 WorkLog.add("played %.1f s at frame %d: %.1f of %d FPS, from %s to %d, dropped %d, prepared %d (%.1f ms to unpack), drawn now %d, slowest %.0f ms, quality %s, copies %s; %s".format(java.util.Locale.ROOT,
                     seconds, state.frame, total / seconds, reading.projectFps, if (lowest == Int.MAX_VALUE) "?" else "$lowest", highest, reading.dropped, shown.cached, PreviewCache.player?.takeUnpackMs() ?: 0.0, shown.live, slowest,
                     state.settings.previewQuality.name, if (state.settings.useProxies) "on" else "off", projectSummary(state.scene).replace('\n', ' ')))
@@ -266,7 +268,7 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
     if (!usable || player == null) return
     LaunchedEffect(player) {
         snapshotFlow { state.frame to state.playing }.collect { (frame, playing) ->
-            val kept = if (playing) PreviewCache.near(frame) else frame.takeIf { PreviewCache.covers(it) }
+            val kept = if (playing) PreviewCache.playable(frame) else frame.takeIf { PreviewCache.covers(it) }
             if (kept != null) {
                 if (playing) live.noteCached(kept)
                 player.want(kept, playing)
@@ -278,7 +280,7 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
     Canvas(Modifier.fillMaxSize()) {
         val shown = player.shown ?: return@Canvas
         val frame = state.frame
-        if (!live.draws(state.playing, frame, state.timeMs, if (state.playing) PreviewCache.near(frame) != null else PreviewCache.covers(frame), rendered.value, shown.frame)) return@Canvas
+        if (!live.draws(state.playing, frame, state.timeMs, if (state.playing) PreviewCache.playable(frame) != null else PreviewCache.covers(frame), rendered.value, shown.frame)) return@Canvas
         drawRect(background)
         drawImage(
             shown.image, dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),

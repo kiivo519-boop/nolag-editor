@@ -244,7 +244,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val cacheMatch by remember(state, mediaRevision) { derivedStateOf { cacheMatches(state, mediaRevision) } }
     val cacheUsable = cacheMatch && (PreviewCache.heavyOnly || app.absentmotion.editor.cacheFrameSize(scene.width, scene.height, scale, divisor).first <= (PreviewCache.player?.width ?: 0) * 1.25f)
     val usable = rememberUpdatedState(cacheUsable)
-    val cachedPlaying = remember(state) { derivedStateOf { usable.value && state.playing && PreviewCache.near(state.frame) != null } }
+    val cachedPlaying = remember(state) { derivedStateOf { usable.value && state.playing && PreviewCache.playable(state.frame) != null } }
     val live = remember { LiveHandoff() }
     SideEffect {
         PreviewCache.fit = scale / viewZoom
@@ -253,7 +253,15 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     LaunchedEffect(baseView) {
         if (baseView != null) {
             snapshotFlow { Triple(state.timeMs, state.frame, cachedPlaying.value) }.collect { (timeMs, frame, cached) ->
-                if (cached) live.onCached(frame) else live.onLive(state.engine.setView(baseView.copy(timeMs = timeMs).also { state.previewView = it }))
+                fun draw() = state.engine.setView(baseView.copy(timeMs = timeMs).also { state.previewView = it })
+                if (cached) {
+                    live.onCached(frame)
+                    // Live frames start under the last prepared ones, so that the videos are running when those end.
+                    if (PreviewCache.runsOut(frame)) { PreviewCache.hidden.start(state.engine.renders); draw() } else PreviewCache.hidden.stop(state.engine.renders)
+                } else {
+                    PreviewCache.hidden.stop(state.engine.renders)
+                    live.onLive(draw())
+                }
             }
         }
     }

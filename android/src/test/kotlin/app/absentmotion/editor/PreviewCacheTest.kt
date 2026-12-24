@@ -13,8 +13,8 @@ import org.junit.Test
 class PreviewCacheTest {
     private val mib = 1L shl 20
 
-    private fun walk(last: Int, at: Int, fps: Int = 30, cost: (Int) -> Double): Pair<List<Int>, Set<Int>> {
-        val plan = HeavyFrames(last, at, fps)
+    private fun walk(last: Int, at: Int, fps: Int = 30, sparse: Boolean = false, cost: (Int) -> Double): Pair<List<Int>, Set<Int>> {
+        val plan = HeavyFrames(last, at, fps, sparse = sparse)
         val drawn = ArrayList<Int>()
         val kept = sortedSetOf<Int>()
         while (true) {
@@ -29,8 +29,44 @@ class PreviewCacheTest {
         return drawn to kept
     }
 
-    @Test fun aHeavyProjectFirstGetsEveryThirdFrameFromThePlayheadAndThenTheRest() {
-        val (drawn, kept) = walk(99, 40) { 80.0 }
+    @Test fun aHeavyProjectIsPreparedFrameAfterFrameFromThePlayhead() {
+        val (drawn, kept) = walk(99, 40) { 12.0 }
+        assertEquals((40..99) + (0..39), drawn)
+        assertEquals((0..99).toSet(), kept)
+    }
+
+    @Test fun framesAroundTheLimitStayTogether() {
+        val (_, kept) = walk(299, 0, 60) { if (it % 2 == 0) 5.0 else 3.2 }
+        assertEquals((0..299).toSet(), kept)
+    }
+
+    @Test fun everyThirdFrameComesFirstOnlyWhereDrawingIsSlowerThanThat() {
+        // A Galaxy A16 with Deep Glow and Auto-Shake at 60 frames a second: live drawing is twice as smooth.
+        assertEquals(false, standInsHelp(60, 41.6, null))
+        assertEquals(false, standInsHelp(60, null, 11.0))
+        assertEquals(true, standInsHelp(60, 12.0, null))
+        assertEquals(true, standInsHelp(60, null, 80.0))
+        assertEquals(false, standInsHelp(30, null, 60.0))
+        assertEquals(false, standInsHelp(30, null, null))
+    }
+
+    @Test fun aNewRoundCountsWhatIsReadyFromTheStart() {
+        val plan = HeavyFrames(99, 60, 30)
+        for (frame in 0..49) plan.done(frame, true)
+        assertEquals(0.5f, plan.progress, 0f)
+        assertEquals(60, plan.next())
+    }
+
+    @Test fun framesDrawnUnseenAreNotCounted() {
+        val hidden = HiddenRenders()
+        hidden.start(10); hidden.start(12)
+        assertEquals(5L, hidden.count(15))
+        hidden.stop(18); hidden.stop(30)
+        assertEquals(8L, hidden.count(40))
+    }
+
+    @Test fun aVeryHeavyProjectFirstGetsEveryThirdFrameFromThePlayheadAndThenTheRest() {
+        val (drawn, kept) = walk(99, 40, sparse = true) { 80.0 }
         val first = (40..99 step 3) + 99 + (0..39 step 3)
         assertEquals(first.distinct(), drawn.take(first.distinct().size))
         assertEquals((0..99).toSet(), kept)
