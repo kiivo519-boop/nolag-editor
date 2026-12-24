@@ -24,7 +24,7 @@ internal object LastExit {
             val clock = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
             for (exit in exits.takeLast(3)) {
                 WorkLog.add("closed at ${clock.format(Instant.ofEpochMilli(exit.timestamp).atZone(ZoneId.systemDefault()))}: ${name(exit.reason)}, " +
-                    "${if (exit.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) "on screen" else "in the background"}, memory ${exit.pss / 1024} MB")
+                    "${if (exit.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) "on screen" else "in the background"}, memory ${maxOf(exit.pss, exit.rss) / 1024} MB")
             }
             exits.lastOrNull()?.let { prefs.edit().putLong(SEEN, it.timestamp).apply() }
         }

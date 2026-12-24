@@ -76,6 +76,9 @@ class AudioEngine(context: Context) {
         return true
     }
 
+    @Suppress("UNUSED_PARAMETER")
+    fun warm(ms: Double) {}
+
     fun stop() {
         session?.halt()
         mix.master(0f, 0f)

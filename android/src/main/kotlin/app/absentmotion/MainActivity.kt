@@ -1106,7 +1106,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         app.absentmotion.export.ImportRun.visible = false
-        editor?.let { it.playing = false; engine.audio?.stop() }
+        // Leaving ends a gesture that was under way, after onPause wrote the project down.
+        editor?.let { it.playing = false; engine.audio?.stop(); it.saver.flush() }
     }
 
     override fun onDestroy() {
@@ -1170,6 +1171,7 @@ class MainActivity : ComponentActivity() {
         app.absentmotion.ui.editor.dropBrushPreviews()
         app.absentmotion.fonts.clearTextLayoutCache()
         engine.trimMemory()
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) engine.restVideo()
         app.absentmotion.ai.BackgroundRemoval.release()
     }
 

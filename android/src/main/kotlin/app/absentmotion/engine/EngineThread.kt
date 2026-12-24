@@ -224,6 +224,11 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     @Volatile var renders = 0L
         private set
 
+    /** Moments of the project that were drawn: drawing one again, as when its video picture comes in later, is not a new one. */
+    @Volatile var moments = 0L
+        private set
+    private var lastMoment = -1
+
     init {
         fonts?.let { library -> mediaScope.launch {
             library.revision.collect {
@@ -587,6 +592,9 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         handler.post { if (!closed && !capturing) runCatching { engine?.trim(); videos?.refresh() } }
     }
 
+    /** Lets go of the video chips while nobody sees the app; [refreshMedia] takes them up again. */
+    fun restVideo() { videos?.rest() }
+
     fun releaseVideo(active: Boolean = false): Job? = videos?.release(active)
 
     fun setPlaying(value: Boolean) {
@@ -796,6 +804,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     lastRenderMs = (System.nanoTime() - started) / 1e6
                     if (RenderStats.recording) RenderStats.add(lastRenderMs, v.timeMs)
                     renders++
+                    if (v.timeMs != lastMoment) { lastMoment = v.timeMs; moments++ }
                     if (presentedTo.value !== surface) presentedTo.value = surface
                     if (exact) renderedView.value = RenderedView(shownSerial, v.timeMs)
                 }

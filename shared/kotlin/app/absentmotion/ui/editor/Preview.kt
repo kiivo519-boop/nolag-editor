@@ -257,9 +257,9 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                 if (cached) {
                     live.onCached(frame)
                     // Live frames start under the last prepared ones, so that the videos are running when those end.
-                    if (PreviewCache.runsOut(frame)) { PreviewCache.hidden.start(state.engine.renders); draw() } else PreviewCache.hidden.stop(state.engine.renders)
+                    if (PreviewCache.runsOut(frame)) { PreviewCache.hidden.start(state.engine.moments); draw() } else PreviewCache.hidden.stop(state.engine.moments)
                 } else {
-                    PreviewCache.hidden.stop(state.engine.renders)
+                    PreviewCache.hidden.stop(state.engine.moments)
                     live.onLive(draw())
                 }
             }
