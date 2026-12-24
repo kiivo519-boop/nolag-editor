@@ -79,6 +79,8 @@ def main():
             for r in found:
                 print("%s %s wait %d %s: %.1f fps, frame %.0f ms (p95 %.0f), shown %d of %d, prepared %d" % (
                     args.label, stack, wait, r["phase"], r["previewFps"], r["renderP50"], r["renderP95"], r["distinct"], r["advanced"], r.get("prepared", 0)), flush=True)
+                print("    the interface: %d repaints in %.1f s, a repaint %.0f ms (p95 %.0f), of it drawing %.0f, sync %.0f, graphics %.0f" % (
+                    r.get("uiFrames", 0), r["seconds"], *(r.get(k) or 0 for k in ("uiP50", "uiP95", "uiDrawP50", "uiSyncP50", "uiGpuP50"))), flush=True)
             if wait == args.waits[-1]:
                 (args.work / ("%s-%s.png" % (args.label, stack))).write_bytes(screen())
 
