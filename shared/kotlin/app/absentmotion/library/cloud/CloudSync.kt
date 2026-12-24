@@ -53,6 +53,16 @@ class CloudView(
     val done: Long = 0, val total: Long = 0, val problem: CloudProblem? = null, val synced: Boolean = false,
 )
 
+/** What only a phone needs for a sign-in: there the system may close the app while the browser is in front. */
+interface CloudHost {
+    /** Opens Google's page over the app; false if it could not. */
+    fun open(context: Context, address: String): Boolean
+    /** Asks the system to leave the app running for as long as the browser is waited for. */
+    fun waiting(on: Boolean)
+    /** Brings the app to the front again. */
+    fun back()
+}
+
 /** Projects on all devices of one Google account: sign-in, and when the exchange runs. */
 object CloudSync {
     var view by globalState { mutableStateOf(CloudView()) }
@@ -78,9 +88,15 @@ object CloudSync {
     private var running: Job? = null
     private var signing: Job? = null
     private var signIn: GoogleSignIn? = null
+    @Volatile var host: CloudHost? = null
 
     fun install(context: Context, open: () -> String?) {
         openId = open
+        resume(context)
+    }
+
+    /** Goes on with what was under way when the app was closed; also without a window, for a sign-in. */
+    fun resume(context: Context) {
         if (app != null) return
         val app = context.applicationContext
         this.app = app
@@ -88,7 +104,12 @@ object CloudSync {
             client = withContext(Dispatchers.IO) { runCatching { app.assets.open("google.txt").use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()?.let(GoogleClient::parse) }
             available = client != null
             val account = withContext(Dispatchers.IO) { Account.read(folder(app)) }
-            if (client != null && account != null) start(app, account)
+            val client = client
+            val mark = withContext(Dispatchers.IO) { readMark(app) }
+            when {
+                client != null && mark != null && signing == null -> { view = CloudView(signingIn = true); await(app, client, mark) {} }
+                else -> { if (signing == null) host?.waiting(false); if (client != null && account != null && signing == null) start(app, account) }
+            }
         }
     }
 
@@ -128,34 +149,47 @@ object CloudSync {
 
     fun syncNow() { engine?.flush(); bell.trySend(Unit) }
 
-    fun signIn(openPage: (String) -> Unit) {
+    fun signIn(context: Context, openPage: (String) -> Unit) {
         val app = app ?: return
         val client = client ?: return
+        val open = { address: String -> if (host?.open(context, address) != true) openPage(address) }
+        // The page that is already open somewhere must go on working, so the same one is shown again.
+        signIn?.takeIf { view.signingIn }?.let { return open(it.address) }
         stopSigning()
         view = CloudView(signingIn = true)
+        await(app, client, null, open)
+    }
+
+    private fun await(app: Context, client: GoogleClient, mark: SignInMark?, open: (String) -> Unit) {
         signing = scope.launch {
+            var cameBack = false
             try {
-                val asked = withContext(Dispatchers.IO) { GoogleSignIn(client, ::page) }
+                val asked = withContext(Dispatchers.IO) { GoogleSignIn(client, ::page, kept = mark).also { writeMark(app, it.mark) } }
                 signIn = asked
-                openPage(asked.address)
-                val account = asked.use {
-                    withContext(Dispatchers.IO) {
-                        val tokens = asked.finish()
-                        val email = DriveApi({ tokens.access }).account().email
-                        val folder = folder(app)
-                        // Another account knows nothing of what this one holds.
-                        if (Account.read(folder, signedOut = true)?.email.let { it != null && it != email }) listOf("state.json", "incoming", "work").forEach { File(folder, it).deleteRecursively() }
-                        Account(tokens.refresh, email).also { it.write(folder) }
+                WorkLog.add(if (mark == null) "cloud: the sign-in page opens" else "cloud: the app was closed during the sign-in, waiting for the browser again")
+                host?.waiting(true)
+                open(asked.address)
+                val account = withContext(Dispatchers.IO) {
+                    val tokens = asked.finish {
+                        cameBack = true
+                        WorkLog.add("cloud: the browser came back after ${(System.currentTimeMillis() - asked.mark.began) / 1000} s")
                     }
+                    val email = DriveApi({ tokens.access }).account().email
+                    val folder = folder(app)
+                    // Another account knows nothing of what this one holds.
+                    if (Account.read(folder, signedOut = true)?.email.let { it != null && it != email }) listOf("state.json", "incoming", "work").forEach { File(folder, it).deleteRecursively() }
+                    Account(tokens.refresh, email).also { it.write(folder) }
                 }
                 WorkLog.add("cloud: signed in")
+                ended(app, cameBack)
                 start(app, account)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 WorkLog.add("cloud: sign-in failed, ${short(e)}")
+                ended(app, cameBack)
                 view = CloudView()
-                Toast.makeText(app, AppText.get(when {
+                if (cameBack || shown) Toast.makeText(app, AppText.get(when {
                     e is CloudFailure && e.driveOff -> R.string.cloud_state_drive_off
                     e is SignInRefused || e is java.net.SocketTimeoutException -> R.string.cloud_sign_cancelled
                     else -> R.string.cloud_sign_failed
@@ -164,13 +198,55 @@ object CloudSync {
         }
     }
 
-    fun cancelSignIn() { stopSigning(); view = CloudView() }
+    /** The sign-in is over, well or not: its address closes a little later, for a page that is being shown or loaded again. */
+    private fun ended(app: Context, cameBack: Boolean) {
+        val asked = signIn
+        signIn = null
+        signing = null
+        markFile(app).delete()
+        asked?.let { server -> scope.launch { delay(5_000); withContext(Dispatchers.IO) { runCatching { server.close() } } } }
+        if (cameBack && !shown) host?.back()
+        host?.waiting(false)
+    }
+
+    fun cancelSignIn() {
+        if (signing != null) WorkLog.add("cloud: the sign-in was cancelled in the app")
+        stopSigning()
+        view = CloudView()
+    }
 
     private fun stopSigning() {
         signing?.cancel()
         signing = null
         signIn?.let { server -> scope.launch(Dispatchers.IO) { runCatching { server.close() } } }
         signIn = null
+        app?.let { markFile(it).delete() }
+        host?.waiting(false)
+    }
+
+    private fun markFile(app: Context) = File(folder(app), "signin.json")
+
+    private fun writeMark(app: Context, mark: SignInMark) {
+        ownFile(markFile(app), JSONObject().put("port", mark.port).put("state", mark.state).put("verifier", mark.verifier).put("began", mark.began).toString())
+    }
+
+    private fun readMark(app: Context): SignInMark? = runCatching {
+        val json = JSONObject(markFile(app).readText())
+        SignInMark(json.getInt("port"), json.getString("state"), json.getString("verifier"), json.getLong("began"))
+            .takeIf { System.currentTimeMillis() - it.began in 0 until GoogleSignIn.LASTS_MS } ?: null.also { markFile(app).delete() }
+    }.getOrNull()
+
+    /** Writes a file that only this user of the device can read. */
+    private fun ownFile(file: File, text: String) {
+        val folder = file.parentFile ?: return
+        folder.mkdirs()
+        val temp = File(folder, file.name + ".tmp")
+        temp.delete()
+        temp.createNewFile()
+        temp.setReadable(false, false)
+        temp.setReadable(true, true)
+        temp.writeText(text)
+        java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
     }
 
     fun signOut() {
@@ -199,17 +275,7 @@ object CloudSync {
     private class Account(val refresh: String, val email: String) {
         fun signedOut() = Account("", email)
 
-        fun write(folder: File) {
-            folder.mkdirs()
-            val file = File(folder, "account.json")
-            val temp = File(folder, "account.tmp")
-            temp.delete()
-            temp.createNewFile()
-            temp.setReadable(false, false)
-            temp.setReadable(true, true)
-            temp.writeText(JSONObject().put("refresh", refresh).put("email", email).toString())
-            java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        }
+        fun write(folder: File) = ownFile(File(folder, "account.json"), JSONObject().put("refresh", refresh).put("email", email).toString())
 
         companion object {
             fun read(folder: File, signedOut: Boolean = false): Account? = runCatching { JSONObject(File(folder, "account.json").readText()) }.getOrNull()

@@ -61,6 +61,25 @@ class GoogleSignInTest {
         }
     }
 
+    @Test fun `a sign-in goes on after the app was closed under it`() {
+        val first = GoogleSignIn(client, { "$it" }, tokenAddress = token)
+        val sent = fields(first.address.substringAfter('?'))
+        first.close()
+        assertThrows(java.io.IOException::class.java) { visit(sent.getValue("redirect_uri") + "/?state=${sent["state"]}&code=c") }
+        GoogleSignIn(client, { "$it" }, tokenAddress = token, kept = first.mark).use { again ->
+            assertEquals(first.address, again.address)
+            // A connection that a browser opened ahead and says nothing on holds nobody up.
+            java.net.Socket("127.0.0.1", again.mark.port).use {
+                val result = pool.submit(Callable { again.finish() })
+                assertEquals(200 to "true", visit(sent.getValue("redirect_uri") + "/?state=${sent["state"]}&code=c"))
+                assertEquals("r1", result.get(20, java.util.concurrent.TimeUnit.SECONDS).refresh)
+                assertEquals("the page can be loaded again", 200 to "true", visit(sent.getValue("redirect_uri") + "/?state=${sent["state"]}&code=c"))
+            }
+        }
+        val old = app.absentmotion.library.cloud.SignInMark(0, "s", "v", System.currentTimeMillis() - GoogleSignIn.LASTS_MS)
+        GoogleSignIn(client, { "$it" }, tokenAddress = token, kept = old).use { assertThrows(java.net.SocketTimeoutException::class.java) { it.finish() } }
+    }
+
     @Test fun `a refusal and an ended sign-in are told apart`() {
         GoogleSignIn(client, { "$it" }, tokenAddress = token).use { signIn ->
             val sent = fields(signIn.address.substringAfter('?'))

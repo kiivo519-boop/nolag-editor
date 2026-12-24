@@ -524,6 +524,7 @@ class MainActivity : ComponentActivity() {
         app.absentmotion.ui.home.DeviceSend.importer = sendImporter
         app.absentmotion.ui.home.DeviceSend.opener = sendOpener
         app.absentmotion.ui.home.DeviceSend.changed = sendChanged
+        app.absentmotion.library.SignInService.install(this)
         app.absentmotion.library.cloud.CloudSync.install(this) { editor?.projectId }
     }
 

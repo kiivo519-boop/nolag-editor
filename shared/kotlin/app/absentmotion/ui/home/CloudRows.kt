@@ -27,7 +27,7 @@ internal fun CloudRows() {
     val context = LocalContext.current
     val links = LocalUriHandler.current
     val view = CloudSync.view
-    val signIn = { CloudSync.signIn { address -> runCatching { links.openUri(address) } } }
+    val signIn = { CloudSync.signIn(context) { address -> runCatching { links.openUri(address) } } }
     if (!view.signedIn) {
         ActionRow(stringResource(if (view.signingIn) R.string.cloud_signing_in else R.string.cloud_sign_in), chevron = !view.signingIn, busy = view.signingIn, onClick = signIn)
         if (view.signingIn) {
