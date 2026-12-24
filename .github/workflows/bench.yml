@@ -6,6 +6,14 @@ on:
       before:
         description: Commit of the unchanged app
         default: df6f87ee1
+      speed:
+        description: Measure the speed
+        type: boolean
+        default: true
+      shots:
+        description: Photograph the new effects
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -52,22 +60,33 @@ jobs:
           - name: after
             ref: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - id: made
+        uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: bench-apk-${{ matrix.ref }}
+          lookup-only: true
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
         with:
           ref: ${{ matrix.ref }}
           submodules: recursive
           fetch-depth: 0
-      - uses: actions/setup-java@v4
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/cache/restore@v4
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
         with:
           path: third_party/skia
           key: skia-x64-${{ hashFiles('tools/build_skia.sh', 'tools/build_gn.sh', 'tools/skia_sync.py', 'tools/skia-args.gn', 'tools/skia-patches/*.patch') }}
           fail-on-cache-miss: true
       - name: Build
+        if: steps.made.outputs.cache-hit != 'true'
         run: |
           set +o pipefail
           M="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -80,10 +99,11 @@ jobs:
           rm -rf third_party/whisper.cpp/models third_party/whisper.cpp/examples third_party/whisper.cpp/bindings
           ./gradlew --no-daemon -PamAbi=x86_64 :app:assembleFossDebug
           mkdir out && cp android/build/outputs/apk/foss/debug/*.apk out/${{ matrix.name }}.apk
-      - uses: actions/cache/save@v4
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
         with:
           path: out
-          key: bench-apk-${{ matrix.name }}-${{ github.run_id }}
+          key: bench-apk-${{ matrix.ref }}
 
   measure:
     needs: build
@@ -94,12 +114,12 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: out
-          key: bench-apk-before-${{ github.run_id }}
+          key: bench-apk-${{ inputs.before }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4
         with:
           path: out
-          key: bench-apk-after-${{ github.run_id }}
+          key: bench-apk-${{ github.sha }}
           fail-on-cache-miss: true
       - name: Measure
         run: |
@@ -117,15 +137,22 @@ jobs:
           for i in $(seq 100); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
           adb shell settings put global window_animation_scale 0
           mkdir shots
-          for name in before after; do
-            adb uninstall app.absentmotion > /dev/null
+          [ "${{ inputs.speed }}" = true ] && for name in before after; do
+            adb uninstall app.absentmotion > /dev/null || true
             adb install -g out/$name.apk
             [ $name = after ] && waits="0 40" || waits="0"
             python3 tools/heavy_bench.py work --label $name --waits $waits | tee -a results.txt
           done
-          cp work/*.png shots/; ls -l shots
+          cp work/*.png shots/ || true; touch results.txt
+          if [ "${{ inputs.shots }}" = true ]; then
+            adb uninstall app.absentmotion > /dev/null || true
+            adb install -g out/after.apk
+            python3 tools/fork_shots.py fx
+            ffmpeg -v error -y -framerate 1 -i fx/%02d.png -vf "scale=300:-2,tile=8x2" -frames:v 1 shots/effects.png
+          fi
+          ls -l shots
           echo '```' >> "$GITHUB_STEP_SUMMARY"; cat results.txt >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
-          for f in shots/*.png; do echo "SHOT $f"; python3 -c "import sys;from PIL import Image" 2>/dev/null; ffmpeg -v error -y -i $f -vf scale=360:-2 -q:v 6 /tmp/s.jpg && base64 -w0 /tmp/s.jpg; echo; done
+          for f in shots/*.png; do echo "SHOT $f"; case $f in *effects*) w=2400;; *) w=360;; esac; ffmpeg -v error -y -i $f -vf scale=$w:-2 -q:v 6 /tmp/s.jpg && base64 -w0 /tmp/s.jpg; echo; done
       - uses: actions/cache/save@v4
         if: always()
         with:
