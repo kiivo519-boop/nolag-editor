@@ -135,11 +135,13 @@ jobs:
           path: out
           key: bench-apk-${{ inputs.before }}
           fail-on-cache-miss: true
+      - run: mkdir apk && mv out/*.apk apk/before.apk
       - uses: actions/cache/restore@v4
         with:
           path: out
           key: bench-apk-${{ inputs.after || github.sha }}
           fail-on-cache-miss: true
+      - run: mv out/*.apk apk/after.apk && mv apk/*.apk out/
       - name: Measure
         run: |
           set +e +o pipefail
