@@ -20,6 +20,9 @@ on:
       gpu:
         description: The emulator's graphics mode
         default: swiftshader_indirect
+      screen:
+        description: The width of the emulator's screen; a small one is repainted often enough to see the app's own limit
+        default: '540'
       only:
         description: Of the pictures' checks, only this one (times)
         default: ''
@@ -150,7 +153,7 @@ jobs:
           echo "booted: $up after $SECONDS s"; [ "$up" = 1 ] || { tail -40 emulator.log; exit 1; }
           adb shell settings put global window_animation_scale 0
           # Fewer pixels for the interface: they are drawn without a graphics card here.
-          adb shell wm size 540x1170; adb shell wm density 210
+          W=${{ inputs.screen }}; adb shell wm size ${W}x$((W * 13 / 6)); adb shell wm density $((W * 7 / 18))
           mkdir shots
           [ ${{ matrix.what }} = speed ] && for name in before after; do
             adb uninstall app.absentmotion > /dev/null || true
