@@ -2478,6 +2478,8 @@
     <string name="preview_fast_blur">ফাস্ট\nব্লার</string>
     <string name="settings_auto_proxies">বড় ভিডিওর প্রক্সি বানান</string>
     <string name="settings_background_preview">থেমে থাকলে প্রিভিউ প্রি-রেন্ডার করুন</string>
+    <string name="settings_fps_counter">প্রিভিউতে FPS কাউন্টার</string>
+    <string name="fps_reading">%1$s / %2$s FPS, বাদ পড়েছে: %3$s</string>
     <string name="settings_lighter_preview">এই কম্পিউটারের জন্য হালকা প্রিভিউ</string>
     <string name="settings_proxy_size">প্রক্সির সাইজ</string>
     <string name="settings_proxy_limit">প্রক্সি স্টোরেজ সীমা</string>

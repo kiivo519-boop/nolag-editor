@@ -2447,6 +2447,8 @@
     <string name="preview_fast_blur">Nhòe\nnhanh</string>
     <string name="settings_auto_proxies">Tạo proxy cho video lớn</string>
     <string name="settings_background_preview">Kết xuất trước bản xem trước khi rảnh</string>
+    <string name="settings_fps_counter">Bộ đếm FPS trong bản xem trước</string>
+    <string name="fps_reading">%1$s / %2$s FPS, bỏ qua: %3$s</string>
     <string name="settings_lighter_preview">Xem trước nhẹ hơn cho máy tính này</string>
     <string name="settings_proxy_size">Kích thước proxy</string>
     <string name="settings_proxy_limit">Giới hạn dung lượng proxy</string>

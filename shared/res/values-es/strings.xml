@@ -2509,6 +2509,8 @@
     <string name="preview_fast_blur">Desenfoque\nrápido</string>
     <string name="settings_auto_proxies">Crear proxies de los videos grandes</string>
     <string name="settings_background_preview">Pre-renderizar la vista previa en reposo</string>
+    <string name="settings_fps_counter">Contador de FPS en la vista previa</string>
+    <string name="fps_reading">%1$s / %2$s FPS, perdidos: %3$s</string>
     <string name="settings_lighter_preview">Vista previa más ligera para esta computadora</string>
     <string name="settings_proxy_size">Tamaño del proxy</string>
     <string name="settings_proxy_limit">Límite de almacenamiento del proxy</string>

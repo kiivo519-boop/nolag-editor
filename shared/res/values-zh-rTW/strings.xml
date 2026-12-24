@@ -2447,6 +2447,8 @@
     <string name="preview_fast_blur">快速\n模糊</string>
     <string name="settings_auto_proxies">為大型影片建立代理檔</string>
     <string name="settings_background_preview">閒置時預先算圖預覽</string>
+    <string name="settings_fps_counter">預覽中的 FPS 計數器</string>
+    <string name="fps_reading">%1$s / %2$s FPS，掉幀：%3$s</string>
     <string name="settings_lighter_preview">此電腦使用較輕量的預覽</string>
     <string name="settings_proxy_size">代理檔大小</string>
     <string name="settings_proxy_limit">代理儲存空間上限</string>

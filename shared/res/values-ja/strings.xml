@@ -2447,6 +2447,8 @@
     <string name="preview_fast_blur">高速\nブラー</string>
     <string name="settings_auto_proxies">大きな動画のプロキシを作成</string>
     <string name="settings_background_preview">操作していない間にプレビューを事前レンダリング</string>
+    <string name="settings_fps_counter">プレビューのFPSカウンター</string>
+    <string name="fps_reading">%1$s / %2$s FPS、スキップ: %3$s</string>
     <string name="settings_lighter_preview">このコンピューター用の軽量プレビュー</string>
     <string name="settings_proxy_size">プロキシのサイズ</string>
     <string name="settings_proxy_limit">プロキシの保存容量の上限</string>

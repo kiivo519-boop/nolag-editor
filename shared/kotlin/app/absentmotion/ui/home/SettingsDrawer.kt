@@ -462,6 +462,8 @@ internal fun PreviewRows(settings: AppSettings) {
     }
     Divider(10.dp)
     SwitchRow(stringResource(R.string.settings_background_preview), settings.backgroundPreview, enabled = true) { settings.backgroundPreview = it }
+    Divider(10.dp)
+    SwitchRow(stringResource(R.string.settings_fps_counter), settings.fpsCounter, enabled = true) { settings.fpsCounter = it }
 }
 
 @Composable

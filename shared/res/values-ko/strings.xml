@@ -2447,6 +2447,8 @@
     <string name="preview_fast_blur">빠른\n블러</string>
     <string name="settings_auto_proxies">큰 동영상의 프록시 만들기</string>
     <string name="settings_background_preview">쉬는 동안 미리보기 사전 렌더링</string>
+    <string name="settings_fps_counter">미리보기 FPS 표시</string>
+    <string name="fps_reading">%1$s / %2$s FPS, 건너뜀: %3$s</string>
     <string name="settings_lighter_preview">이 컴퓨터용 가벼운 미리보기</string>
     <string name="settings_proxy_size">프록시 크기</string>
     <string name="settings_proxy_limit">프록시 저장 공간 제한</string>

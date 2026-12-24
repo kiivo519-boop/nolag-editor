@@ -2478,6 +2478,8 @@
     <string name="preview_fast_blur">بلور\nسریع</string>
     <string name="settings_auto_proxies">ساخت پراکسی برای ویدیوهای بزرگ</string>
     <string name="settings_background_preview">پیش‌رندر پیش‌نمایش هنگام بیکاری</string>
+    <string name="settings_fps_counter">شمارندهٔ FPS در پیش‌نمایش</string>
+    <string name="fps_reading">‏%1$s / %2$s FPS، افتاده: %3$s</string>
     <string name="settings_lighter_preview">پیش‌نمایش سبک‌تر برای این رایانه</string>
     <string name="settings_proxy_size">اندازهٔ پراکسی</string>
     <string name="settings_proxy_limit">حد حافظهٔ پراکسی</string>

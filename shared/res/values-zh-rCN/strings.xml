@@ -2447,6 +2447,8 @@
     <string name="preview_fast_blur">快速\n模糊</string>
     <string name="settings_auto_proxies">为大视频生成代理文件</string>
     <string name="settings_background_preview">空闲时预渲染预览</string>
+    <string name="settings_fps_counter">预览中的 FPS 计数器</string>
+    <string name="fps_reading">%1$s / %2$s FPS，丢帧：%3$s</string>
     <string name="settings_lighter_preview">此电脑使用较轻量的预览</string>
     <string name="settings_proxy_size">代理文件大小</string>
     <string name="settings_proxy_limit">代理存储上限</string>

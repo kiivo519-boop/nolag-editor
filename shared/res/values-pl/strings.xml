@@ -2540,6 +2540,8 @@
     <string name="preview_fast_blur">Szybkie\nrozmycie</string>
     <string name="settings_auto_proxies">Twórz proxy dużych filmów</string>
     <string name="settings_background_preview">Renderuj wstępnie podgląd w czasie bezczynności</string>
+    <string name="settings_fps_counter">Licznik FPS w podglądzie</string>
+    <string name="fps_reading">%1$s / %2$s FPS, pominięte: %3$s</string>
     <string name="settings_lighter_preview">Lżejszy podgląd na tym komputerze</string>
     <string name="settings_proxy_size">Rozmiar proxy</string>
     <string name="settings_proxy_limit">Limit miejsca na proxy</string>

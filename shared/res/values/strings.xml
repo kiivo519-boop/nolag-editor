@@ -2508,6 +2508,8 @@
     <string name="preview_fast_blur">Fast\nBlur</string>
     <string name="settings_auto_proxies">Make proxies of large videos</string>
     <string name="settings_background_preview">Pre-render the preview while idle</string>
+    <string name="settings_fps_counter">FPS counter in preview</string>
+    <string name="fps_reading">%1$s / %2$s FPS, dropped: %3$s</string>
     <string name="settings_lighter_preview">Lighter preview for this computer</string>
     <string name="settings_proxy_size">Proxy size</string>
     <string name="settings_proxy_360" translatable="false">360p</string>

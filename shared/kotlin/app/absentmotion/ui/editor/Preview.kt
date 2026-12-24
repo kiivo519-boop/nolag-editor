@@ -670,6 +670,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
             RenderPreviewNotes(state, cachedPlaying, Modifier.align(Alignment.TopCenter))
             PreRenderBadge(cachedPlaying, Modifier.align(Alignment.TopEnd))
         }
+        if (state.settings.fpsCounter) FpsCounter(state, Modifier.align(Alignment.BottomStart))
         Presence(state.cameraTip && !LocalWide.current) { CameraTip(state, Modifier.align(Alignment.BottomEnd).presence()) }
         EyedropperLoupe(state, Modifier.fillMaxSize())
         val frame = quad.takeUnless { state.playing }?.takeIf { editingText || state.panel == EditorPanel.ColorFill }?.let { q -> state.selected?.let { uncroppedQuad(q, it) } ?: q }

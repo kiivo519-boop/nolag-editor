@@ -2509,6 +2509,8 @@
     <string name="preview_fast_blur">Flou\nrapide</string>
     <string name="settings_auto_proxies">Créer des proxys pour les grandes vidéos</string>
     <string name="settings_background_preview">Précalculer l’aperçu pendant les pauses</string>
+    <string name="settings_fps_counter">Compteur de FPS dans l’aperçu</string>
+    <string name="fps_reading">%1$s / %2$s FPS, perdues : %3$s</string>
     <string name="settings_lighter_preview">Aperçu allégé pour cet ordinateur</string>
     <string name="settings_proxy_size">Taille des proxys</string>
     <string name="settings_proxy_limit">Limite de stockage des proxys</string>

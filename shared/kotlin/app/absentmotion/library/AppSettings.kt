@@ -228,6 +228,12 @@ class AppSettings(private val context: Context) {
         get() = transitionInPreviewState
         set(value) { transitionInPreviewState = value; prefs.edit().putBoolean("transitionInPreview", value).apply() }
 
+    private var fpsCounterState by mutableStateOf(prefs.getBoolean("fpsCounter", false))
+
+    var fpsCounter: Boolean
+        get() = fpsCounterState
+        set(value) { fpsCounterState = value; prefs.edit().putBoolean("fpsCounter", value).apply() }
+
     private var discordStatusState by mutableStateOf(prefs.getBoolean("discordStatus", true))
 
     var discordStatus: Boolean

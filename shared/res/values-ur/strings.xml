@@ -2478,6 +2478,8 @@
     <string name="preview_fast_blur">فاسٹ\nبلر</string>
     <string name="settings_auto_proxies">بڑی ویڈیوز کی پروکسیز بنائیں</string>
     <string name="settings_background_preview">رکنے پر پری ویو پری رینڈر کریں</string>
+    <string name="settings_fps_counter">پری ویو میں FPS کاؤنٹر</string>
+    <string name="fps_reading">‏%1$s / %2$s FPS، چھوٹے: %3$s</string>
     <string name="settings_lighter_preview">اس کمپیوٹر کے لیے ہلکا پری ویو</string>
     <string name="settings_proxy_size">پروکسی کا سائز</string>
     <string name="settings_proxy_limit">پروکسی اسٹوریج کی حد</string>

@@ -2447,6 +2447,8 @@
     <string name="preview_fast_blur">Blur\nCepat</string>
     <string name="settings_auto_proxies">Buat proxy untuk video besar</string>
     <string name="settings_background_preview">Pra-render pratinjau saat diam</string>
+    <string name="settings_fps_counter">Penghitung FPS di pratinjau</string>
+    <string name="fps_reading">%1$s / %2$s FPS, terlewat: %3$s</string>
     <string name="settings_lighter_preview">Pratinjau lebih ringan untuk komputer ini</string>
     <string name="settings_proxy_size">Ukuran proxy</string>
     <string name="settings_proxy_limit">Batas penyimpanan proxy</string>

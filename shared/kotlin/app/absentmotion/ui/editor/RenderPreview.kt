@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import app.absentmotion.R
 import app.absentmotion.editor.EditorPanel
 import app.absentmotion.editor.EditorState
+import app.absentmotion.editor.FpsMeter
 import app.absentmotion.editor.PreviewCache
 import app.absentmotion.engine.RenderedView
 import app.absentmotion.ui.theme.Am
@@ -176,6 +177,38 @@ internal fun PreRenderBadge(cachedPlaying: State<Boolean>, modifier: Modifier) {
             Text(stringResource(R.string.prerender_playing), Modifier.padding(start = 5.dp), color = Am.OnDark, fontSize = 11.sp, maxLines = 1)
         }
     }
+}
+
+/** How many frames a second the preview really shows; the last reading stays after a stop. */
+@Composable
+internal fun FpsCounter(state: EditorState, modifier: Modifier) {
+    var reading by remember { mutableStateOf<FpsMeter.Reading?>(null) }
+    LaunchedEffect(state.playing) {
+        if (!state.playing) return@LaunchedEffect
+        var player = PreviewCache.player
+        var before = player?.shows ?: 0L
+        var cached = 0L
+        fun shown(): Long {
+            val now = PreviewCache.player
+            val shows = now?.shows ?: 0L
+            if (now === player) cached += (shows - before).coerceAtLeast(0L)
+            player = now
+            before = shows
+            return state.engine.renders + cached
+        }
+        val meter = FpsMeter(state.scene.fps, state.frame, shown(), System.nanoTime())
+        while (true) {
+            delay(250)
+            reading = meter.read(state.frame, shown(), System.nanoTime())
+        }
+    }
+    val now = reading ?: return
+    val color = if (now.fps * 10 >= now.projectFps * 9) Am.OnDark else Am.Warning
+    Text(
+        stringResource(R.string.fps_reading, now.fps.toString(), now.projectFps.toString(), now.dropped.toString()),
+        modifier.padding(10.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xB3222222)).padding(horizontal = 8.dp, vertical = 3.dp),
+        color = color, fontSize = 11.sp, maxLines = 1,
+    )
 }
 
 @Composable
