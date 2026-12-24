@@ -8,7 +8,7 @@ from heavy_bench import DEVICE_DIR, added, put
 from perf_bench import PKG, adb
 
 HERE = Path(__file__).resolve().parent / "fork_effects"
-EFFECTS = ["schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack"]
+EFFECTS = ["schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack", "fabric"]
 
 # Effects on top of each other, to see that drawing what lies below only once changes the time and not the picture.
 STACKED = {
@@ -69,6 +69,7 @@ def times(out, cases=None):
     one = lambda name: added(name)
     alone = {name: one(name) for name in ["deepglow", "autoshake"] + EFFECTS + ["glow", "gaussianblur", "directionalblur", "rgbsplit", "turbulentdisplace", "tiles", "outline"]}
     alone["both"] = one("deepglow") + one("autoshake")
+    alone["by-hand"] = one("bumpmap2") + one("noise") + one("sharpen")  # what the woven look took before there was an effect for it
     cases = cases or alone
     lines = []
     for name, effects in cases.items():

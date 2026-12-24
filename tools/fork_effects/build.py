@@ -155,10 +155,24 @@ EFFECTS = [
              *beat({"sync": [1]})],
          passes=[("small", S.TRACK_SMALL, 8), ("peak", S.TRACK_PEAK, 8), ("spot", S.TRACK_SPOT, 8), ("near", S.TRACK_NEAR, 8)],
          sksl=S.TRACK, moving=True),
+    dict(id="fabric", name="Fabric", ru="Ткань", uk="Тканина", category="procedural", after="filmgrain",
+         description="Makes the layer look woven: fine slanted threads show in dark and textured parts, with small specks of color, while bright flat parts stay clean. No light is added, and the colors stay as they are.",
+         dru="Слой выглядит сотканным: тонкие косые нити видны в тёмных и пёстрых местах, с мелкими цветными крапинками, а светлые ровные места остаются чистыми. Света не добавляет, цвета не меняет.",
+         duk="Шар виглядає витканим: тонкі похилі нитки видно в темних і строкатих місцях, з дрібними кольоровими цятками, а світлі рівні місця лишаються чистими. Світла не додає, кольорів не змінює.",
+         params=[
+             f("strength", "Strength", "Сила", "Сила", 1, 0, 3, percent=True),
+             f("threads", "Threads", "Количество нитей", "Кількість ниток", 127, 20, 400, 1),
+             ({"id": "angle", "label": "Angle", "type": "angle", "default": 17, "min": 0, "max": 3600, "step": 0.5}, "Угол", "Кут"),
+             f("color", "Color Specks", "Цветные крапинки", "Кольорові цятки", 0.5, 0, 2, percent=True),
+             f("bright", "Bright Parts", "Светлые места", "Світлі місця", 0.25, 0, 1, percent=True),
+             f("crisp", "Sharpness", "Резкость", "Різкість", 0.6, 0, 2, percent=True),
+             f("speed", "Changes Per Second", "Смен в секунду", "Змін за секунду", 0, 0, 30, 1),
+             f("seed", "Seed", "Случайность", "Випадковість", 0, 0, 1000, 1)],
+         sksl=S.FABRIC),
 ]
 
 INPUTS = ["time", "cycles", "beat", "beatTime", "beatIndex", "drawn"]
-KIND = {"float": "uniform float {};", "choice": "uniform float {};", "switch": "uniform float {};", "color": "layout(color) uniform half4 {};"}
+KIND = {"float": "uniform float {};", "angle": "uniform float {};", "choice": "uniform float {};", "switch": "uniform float {};", "color": "layout(color) uniform half4 {};"}
 
 
 def mentions(text, name):

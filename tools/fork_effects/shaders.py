@@ -608,3 +608,48 @@ half4 main(float2 xy) {
     return half4(color.rgb * half(k), half(k)) + src * half(1.0 - k);
 }
 """
+
+FABRIC = """float3 hash(float2 p) {
+    float3 q = fract(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yxz + 33.33);
+    return fract((q.xxy + q.yzz) * q.zyx);
+}
+half4 main(float2 coord) {
+    half4 src = image.eval(coord);
+    if (src.a <= 0.0) return src;
+    float period = max(size.x / max(threads, 1.0), 0.01);
+    float a = radians(angle);
+    float2 along = float2(cos(a), -sin(a));
+    float2 across = float2(sin(a), cos(a));
+    float2 mid = coord - size * 0.5;
+    float2 p = float2(dot(mid, along), dot(mid, across)) / period;
+    float frame = mod(floor(max(time, 0.0) * speed + 0.001), 512.0) * 7.0 + seed * 13.0;
+    float2 u = float2(p.x + p.y * 0.2, p.y - p.x * 0.2) / float2(0.78, 0.44);
+    float2 i = floor(u);
+    float2 f = u - i;
+    f = f * f * (3.0 - 2.0 * f);
+    i += float2(503.0, 709.0 + frame);
+    float3 h = mix(mix(hash(i), hash(i + float2(1.0, 0.0)), f.x), mix(hash(i + float2(0.0, 1.0)), hash(i + 1.0), f.x), f.y) - 0.5;
+    float weave = 0.42 * cos(6.28318 * p.y) + 0.16 * cos(6.28318 * p.x);
+    float lift = weave * (1.0 + h.y) + 2.5 * h.x;
+    float seen = smoothstep(1.6, 3.2, period);
+    float2 shift = (along * h.y + across * h.x) * period * 0.35 * seen;
+    half4 t = image.eval(clamp(coord + shift, float2(0.5), max(size - 0.5, float2(0.5))));
+    half4 c = t.a > 0.0 ? t * (src.a / t.a) : src;
+    half3 rgb = c.rgb / c.a;
+    if (crisp > 0.0) {
+        float2 o = float2(0.71, 0.71) * max(period * 0.4, 1.0);
+        half4 near = image.eval(coord + o) + image.eval(coord - o);
+        if (near.a > 1.9 * src.a) rgb += clamp((rgb - near.rgb / near.a) * half(crisp), half3(-0.2), half3(0.2));
+    }
+    float l = clamp(dot(float3(rgb), float3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    float dark = smoothstep(0.02, 0.14, l);
+    float shade = 1.0 - (1.0 - bright) * smoothstep(0.38, 0.72, l);
+    float k = strength * seen * shade;
+    float3 tint = float3(h.y, h.z, -0.6 * (h.y + h.z));
+    tint -= dot(tint, float3(0.2126, 0.7152, 0.0722));
+    float gain = lift * min(0.23 * l, 0.1) * (0.2 + 0.8 * smoothstep(0.02, 0.3, l));
+    float3 add = float3(gain) + tint * color * (0.006 + 0.13 * smoothstep(0.12, 0.4, l)) * dark;
+    return half4(half3(clamp(float3(rgb) + add * k, 0.0, 1.0)) * c.a, c.a);
+}
+"""
