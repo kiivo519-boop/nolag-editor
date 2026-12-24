@@ -1,0 +1,44 @@
+name: install check
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Pre-release whose APK is checked
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Signature, alignment and a real install
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set +e +o pipefail
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.apk' -O app.apk; sha256sum app.apk
+          M="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$M" --list_installed | grep -E "build-tools|platform-tools"
+          B=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$B/apksigner" verify -v --min-sdk-version 33 app.apk
+          "$B/zipalign" -c -v 4 app.apk | tail -1
+          "$B/aapt2" dump badging app.apk | grep -E "^package|sdkVersion|native-code|uses-feature:|application-label:"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          yes | "$M" "platform-tools" "emulator" "system-images;android-34;default;x86_64" | tail -1
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n t -k "system-images;android-34;default;x86_64" > /dev/null
+          emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          timeout 240 adb wait-for-device
+          for i in $(seq 60); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+          adb shell getprop ro.build.version.release; adb shell getprop ro.product.cpu.abilist
+          echo "INSTALL:"; adb install app.apk
+          echo "INSTALL FOR ITS OWN ABI:"; adb install --abi arm64-v8a app.apk
+          adb shell pm list packages | grep nolag
+          adb logcat -d | grep -iE "PackageManager|PackageInstaller|INSTALL_" | tail -15
+          exit 0
