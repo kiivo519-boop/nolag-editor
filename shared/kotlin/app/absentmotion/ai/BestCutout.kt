@@ -111,10 +111,11 @@ internal object BestCutout {
             bitmap = stored
             val picture = stored.turned(turn).also { if (it !== stored) { bitmap = it; stored.recycle() } }
             progress(0.2f, AppText.get(R.string.ai_removing_background))
+            val look = cutout.turned(turn).look(picture)
             AiNet.open(context, model, paramName = when { small -> CUTOUT_SMALL_PARAM; side == CUTOUT_LARGE_SIDE -> CUTOUT_PARAM_1024; else -> CUTOUT_PARAM_768 }).use { it.cutout(picture, side) }
             picture.setHasAlpha(true)
             picture.isPremultiplied = false
-            if (!cutout.plain) picture.refineAlpha(cutout.turned(turn))
+            if (!cutout.plain) picture.refineAlpha(context, cutout.turned(turn), look)
             progress(0.9f, AppText.get(R.string.ai_saving_transparent))
             val result = picture.turned(360 - turn).also { if (it !== picture) { bitmap = it; picture.recycle() } }
             file.outputStream().use { check(result.compress(Bitmap.CompressFormat.PNG, 100, it)) { AppText.get(R.string.ai_cannot_save_image) } }
@@ -127,14 +128,14 @@ internal object BestCutout {
         }
     }
 
-    private fun Bitmap.refineAlpha(cutout: Cutout) {
+    private suspend fun Bitmap.refineAlpha(context: Context, cutout: Cutout, look: PictureLook?) {
         val row = IntArray(width)
         val alpha = ByteArray(width * height)
         for (y in 0 until height) {
             getPixels(row, 0, width, 0, y, width, 1)
             for (x in 0 until width) alpha[y * width + x] = (row[x] ushr 24).toByte()
         }
-        val refined = cutout.refine(alpha, width, height)
+        val refined = cutout.refine(context, look, alpha, width, height)
         for (y in 0 until height) {
             getPixels(row, 0, width, 0, y, width, 1)
             for (x in 0 until width) row[x] = (row[x] and 0x00FFFFFF) or ((refined[y * width + x].toInt() and 0xFF) shl 24)

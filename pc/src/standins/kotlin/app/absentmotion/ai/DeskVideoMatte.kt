@@ -42,7 +42,7 @@ internal suspend fun desktopVideoMatte(context: Context, layer: Layer, media: Me
         val writer = MediaEngine.current.frameSink(file, FrameSinkSpec(width, height, "gray", rate, start.takeIf { startMs > 0 }))
         try {
             progress(0f, AppText.get(R.string.ai_loading_model))
-            BackgroundRemoval.withFrameMatte(context) { matte ->
+            withZoneCutter(context, keep.map { (u, v) -> frameToView(u, v, stream.rotation) }) { zones -> BackgroundRemoval.withFrameMatte(context) { matte ->
                 val smoother = MatteSmoother()
                 val follower = if (keep.isEmpty()) null else PartFollower(keep)
                 val bytes = ByteArray(width * height * 3)
@@ -56,16 +56,16 @@ internal suspend fun desktopVideoMatte(context: Context, layer: Layer, media: Me
                     if (read == 0) break
                     check(read == bytes.size) { AppText.get(R.string.ai_unable_to_process) }
                     for (i in pixels.indices) pixels[i] = (0xff shl 24) or ((bytes[3 * i].toInt() and 255) shl 16) or ((bytes[3 * i + 1].toInt() and 255) shl 8) or (bytes[3 * i + 2].toInt() and 255)
-                    val alpha = uprightMatte(matte, pixels, width, height, stream.rotation)
+                    val alpha = uprightMatte({ p, pw, ph -> zones?.cut(p, pw, ph) { matte(p, pw, ph) } ?: matte(p, pw, ph) }, pixels, width, height, stream.rotation)
                     check(alpha.size == pixels.size) { AppText.get(R.string.ai_unable_to_process) }
-                    smoother.push(done.toLong(), follower?.next(alpha, width, height) ?: alpha)?.let { output.write(encodeMatte(it.second, width, height)) }
+                    smoother.push(done.toLong(), (if (zones?.found == true) null else follower?.next(alpha, width, height)) ?: alpha)?.let { output.write(encodeMatte(it.second, width, height)) }
                     done++
                     progress((0.02f + 0.96f * done / count).coerceAtMost(0.98f), AppText.get(R.string.ai_removing_background))
                 }
                 check(done > 0) { AppText.get(R.string.ai_no_video_frames) }
                 smoother.flush()?.let { output.write(encodeMatte(it.second, width, height)) }
                 output.flush()
-            }
+            } }
             check(reader.finished() && writer.finish()) { AppText.get(R.string.ai_cannot_encode_mask) }
             val result = aiMedia(context, file, "video/mp4", mapOf("width" to "$width", "height" to "$height", "orientation" to "0", "duration" to "${media.duration}", "fps" to fpsText(fps.toFloat())))
             success = true

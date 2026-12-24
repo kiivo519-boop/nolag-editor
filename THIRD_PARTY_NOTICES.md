@@ -603,6 +603,18 @@ can remove the add-on.
 - Used in: Split into layers. The model is **not** part of the app: it is downloaded the first time Split into layers
   runs, after the app has shown its size, checked against its SHA-256, and removable in Settings.
 
+### Cut-out by touch (Magic Touch and MediaPipe, Android only)
+
+- Version: `android/src/main/assets/magic_touch.tflite` (6,227,884 bytes, SHA-256
+  `e24338a717c1b7ad8d159666677ef400babb7f33b8ad60c4d96db4ecf694cd25`), Google's Magic Touch interactive segmentation model, unchanged, run
+  by the MediaPipe Tasks Vision library 0.10.26 (`com.google.mediapipe:tasks-vision`) from Google's Maven repository.
+- Licence: Apache-2.0 for both (text in appendix A.21).
+- Copyright: The MediaPipe Authors.
+- URL: https://github.com/google-ai-edge/mediapipe and
+  https://ai.google.dev/edge/mediapipe/solutions/vision/interactive_segmenter
+- Used in: Remove Background and Best Cut-out when a person or thing was tapped. It runs on the device and nothing is
+  downloaded. On a computer the MobileSAM model above does the same; it is downloaded the first time.
+
 ### Face detection model (built in)
 
 - Version: `shared/assets/faces/face_detection_yunet_2023mar.onnx` (232,589 bytes, SHA-256

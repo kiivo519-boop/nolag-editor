@@ -31,6 +31,7 @@ android {
     }
 
     androidResources {
+        noCompress += "tflite"
         ignoreAssetsPatterns += listOf("!.svn", "!.git", "!.ds_store", "!*.scc", ".*", "<dir>_*", "!CVS", "!thumbs.db", "!picasa.ini", "!*~", "!absent_bg.abg")
     }
     compileSdk = 37
@@ -243,6 +244,7 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("com.google.zxing:core:3.5.4")
     implementation("org.brotli:dec:0.1.2")
+    implementation("com.google.mediapipe:tasks-vision:0.10.26")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     testImplementation("junit:junit:4.13.2")

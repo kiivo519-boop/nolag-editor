@@ -393,7 +393,7 @@ internal object VideoBackground {
         try {
             progress(0f, AppText.get(R.string.ai_loading_model))
             var encoded = width to height
-            val (frameWidth, frameHeight) = BackgroundRemoval.withFrameMatte(context) { matte ->
+            val (frameWidth, frameHeight) = withZoneCutter(context, keep.map { (u, v) -> frameToView(u, v, media.orientation) }) { zones -> BackgroundRemoval.withFrameMatte(context) { matte ->
                 FrameReader(context, fill.uri).use { reader ->
                     val stamps = matteStamps(reader.timestamps, layer.processFromMs, layer.processToMs)
                     check(stamps.isNotEmpty()) { AppText.get(R.string.ai_no_video_frames) }
@@ -410,9 +410,9 @@ internal object VideoBackground {
                         for (batch in stamps.chunked(BATCH)) {
                             reader.read(batch) { pts, yuv ->
                                 frame = yuv.width to yuv.height
-                                val alpha = uprightMatte(matte, yuv.argb(w, h, reader.colorStandard, reader.fullRange), w, h, media.orientation)
+                                val alpha = uprightMatte({ p, pw, ph -> zones?.cut(p, pw, ph) { matte(p, pw, ph) } ?: matte(p, pw, ph) }, yuv.argb(w, h, reader.colorStandard, reader.fullRange), w, h, media.orientation)
                                 check(alpha.size == w * h) { AppText.get(R.string.ai_mask_unexpected_size) }
-                                smoother.push(pts, follower?.next(alpha, w, h) ?: alpha)?.let { (p, m) -> encoder.write(p, encodeMatte(m, w, h)) }
+                                smoother.push(pts, (if (zones?.found == true) null else follower?.next(alpha, w, h)) ?: alpha)?.let { (p, m) -> encoder.write(p, encodeMatte(m, w, h)) }
                                 done++
                                 progress(0.02f + 0.96f * done / stamps.size, status(done, stamps.size, System.nanoTime() - started))
                             }
@@ -423,7 +423,7 @@ internal object VideoBackground {
                     }
                     frame
                 }
-            }
+            } }
             return VideoMatte(aiMedia(context, file, "video/mp4", mapOf(
                 "width" to "${encoded.first}", "height" to "${encoded.second}", "orientation" to "0", "duration" to "${media.duration}", "fps" to fpsText(fps.toFloat()),
             )), frameWidth, frameHeight).also { success = true }
