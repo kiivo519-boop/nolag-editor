@@ -45,6 +45,41 @@ MARKS = " Uses the marks made with Mark Beats on the music clip; without them it
 MARKS_RU = " Биты берутся из меток «Отметить биты» на клипе с музыкой, без меток эффект идёт по настройке BPM."
 MARKS_UK = " Біти беруться з міток «Позначити біти» на кліпі з музикою, без міток ефект іде за налаштуванням BPM."
 
+KINDS = [  # English, Russian, Ukrainian; the last two need the blurred copies
+    ("Zoom Punch", "Зум-удар", "Зум-удар"), ("Shake", "Тряска", "Тряска"), ("Flash", "Вспышка", "Спалах"), ("Darken", "Затемнение", "Затемнення"),
+    ("RGB Hit", "RGB-удар", "RGB-удар"), ("Glitch Hit", "Глитч-удар", "Гліч-удар"), ("Rush", "Рывок", "Ривок"), ("Swing", "Качели", "Гойдалка"),
+    ("Wave", "Волна", "Хвиля"), ("Double Zoom", "Двойной зум", "Подвійний зум"), ("Combo Hit", "Комбо-удар", "Комбо-удар"),
+    ("Flash & Zoom", "Вспышка с зумом", "Спалах із зумом"), ("Light Leak Hit", "Удар засветкой", "Удар засвіткою"), ("Burn Flash", "Прожог", "Пропал"),
+    ("VHS Break", "VHS-срыв", "VHS-зрив"), ("Film Look", "Кинокадр", "Кінокадр"), ("Glow Hit", "Свечение", "Світіння"), ("Explosion", "Взрыв", "Вибух"),
+]
+
+SIGNED = lambda id, en, ru, uk, **more: f(id, en, ru, uk, 0, -1, 1, percent=True, **more)
+HUES = [("red", "Red", "Красный", "Червоний"), ("orange", "Orange", "Оранжевый", "Помаранчевий"), ("yellow", "Yellow", "Жёлтый", "Жовтий"), ("green", "Green", "Зелёный", "Зелений"),
+        ("cyan", "Cyan", "Голубой", "Блакитний"), ("blue", "Blue", "Синий", "Синій"), ("violet", "Violet", "Фиолетовый", "Фіолетовий"), ("magenta", "Magenta", "Пурпурный", "Пурпуровий")]
+CURVES = [("all", "All", "Все", "Усі"), ("red", "Red", "Красный", "Червоний"), ("green", "Green", "Зелёный", "Зелений"), ("blue", "Blue", "Синий", "Синій")]
+GRADE = [
+    choice("page", "Section", "Раздел", "Розділ", 0, [("Basic", "Основное", "Основне"), ("Curves", "Кривые", "Криві"), ("HSL", "HSL", "HSL")]),
+    *[(dict(p[0], when={"page": [0]}), *p[1:]) for p in [
+        f("exposure", "Exposure", "Экспозиция", "Експозиція", 0, -2, 2, unit="EV"),
+        SIGNED("brightness", "Brightness", "Яркость", "Яскравість"),
+        SIGNED("contrast", "Contrast", "Контраст", "Контраст"),
+        SIGNED("highlights", "Highlights", "Светлые участки", "Світлі ділянки"),
+        SIGNED("shadows", "Shadows", "Тени", "Тіні"),
+        SIGNED("temperature", "Temperature", "Температура", "Температура"),
+        SIGNED("tint", "Tint", "Тинт", "Тинт"),
+        SIGNED("saturation", "Saturation", "Насыщенность", "Насиченість"),
+        SIGNED("vibrance", "Vibrance", "Сочность", "Соковитість"),
+        f("hue", "Hue", "Оттенок", "Відтінок", 0, -180, 180, 1, unit="°"),
+    ]],
+    choice("channel", "Channel", "Канал", "Канал", 0, [c[1:] for c in CURVES], when={"page": [1]}),
+    *[f(c[0] + id, en, ru, uk, at, 0, 1, percent=True, when={"page": [1], "channel": [i]}) for i, c in enumerate(CURVES)
+      for id, en, ru, uk, at in (("Dark", "Dark (25%)", "Тёмные (25%)", "Темні (25%)", 0.25), ("Mid", "Middle (50%)", "Середина (50%)", "Середина (50%)", 0.5),
+                                 ("Bright", "Bright (75%)", "Светлые (75%)", "Світлі (75%)", 0.75))],
+    choice("range", "Color", "Цвет", "Колір", 0, [h[1:] for h in HUES], when={"page": [2]}),
+    *[SIGNED(h[0] + id, en, ru, uk, when={"page": [2], "range": [i]}) for i, h in enumerate(HUES)
+      for id, en, ru, uk in (("Hue", "Hue", "Оттенок", "Відтінок"), ("Sat", "Saturation", "Насыщенность", "Насиченість"), ("Light", "Lightness", "Яркость", "Яскравість"))],
+]
+
 EFFECTS = [
     dict(id="schizomax", name="Schizomax", ru="Шизомакс", uk="Шизомакс", category="distort", after="glitch",
          description="One dial from 0 to 100: the further it goes, the wilder the shake, zoom, color split, glitch, fisheye, acid colors and inversion get." + MARKS,
@@ -155,10 +190,42 @@ EFFECTS = [
              *beat({"sync": [1]})],
          passes=[("small", S.TRACK_SMALL, 8), ("peak", S.TRACK_PEAK, 8), ("spot", S.TRACK_SPOT, 8), ("near", S.TRACK_NEAR, 8)],
          sksl=S.TRACK, moving=True),
+    dict(id="fabric", name="Fabric", ru="Ткань", uk="Тканина", category="procedural", after="filmgrain",
+         description="Makes the layer look woven: fine slanted threads show in dark and textured parts, with small specks of color, while bright flat parts stay clean. No light is added, and the colors stay as they are.",
+         dru="Слой выглядит сотканным: тонкие косые нити видны в тёмных и пёстрых местах, с мелкими цветными крапинками, а светлые ровные места остаются чистыми. Света не добавляет, цвета не меняет.",
+         duk="Шар виглядає витканим: тонкі похилі нитки видно в темних і строкатих місцях, з дрібними кольоровими цятками, а світлі рівні місця лишаються чистими. Світла не додає, кольорів не змінює.",
+         params=[
+             f("strength", "Strength", "Сила", "Сила", 1, 0, 3, percent=True),
+             f("threads", "Threads", "Количество нитей", "Кількість ниток", 127, 20, 400, 1),
+             ({"id": "angle", "label": "Angle", "type": "angle", "default": 17, "min": 0, "max": 3600, "step": 0.5}, "Угол", "Кут"),
+             f("color", "Color Specks", "Цветные крапинки", "Кольорові цятки", 0.5, 0, 2, percent=True),
+             f("lights", "Bright Parts", "Светлые места", "Світлі місця", 0.25, 0, 1, percent=True),
+             f("crisp", "Sharpness", "Резкость", "Різкість", 0.6, 0, 2, percent=True),
+             f("speed", "Changes Per Second", "Смен в секунду", "Змін за секунду", 0, 0, 30, 1),
+             f("seed", "Seed", "Случайность", "Випадковість", 0, 0, 1000, 1)],
+         sksl=S.FABRIC),
+    dict(id="hitpresets", name="Hit Presets", ru="Готовые пресеты", uk="Готові пресети", category="move", after="schizomax",
+         aliases=["preset", "edit presets", "beat presets"],
+         description="Ready looks for edits that hit on every beat: zoom, shake, flash, RGB, glitch, glow and whole sets such as Combo Hit and Explosion. One Strength setting drives everything in the set." + MARKS,
+         dru="Готовые наборы для эдитов, которые бьют на каждый бит: зум, тряска, вспышка, RGB, глитч, свечение и целые комбо вроде «Комбо-удар» и «Взрыв». Одна «Сила» управляет всем набором сразу." + MARKS_RU,
+         duk="Готові набори для едітів, що б'ють на кожен біт: зум, тряска, спалах, RGB, гліч, світіння та цілі комбо на кшталт «Комбо-удар» і «Вибух». Одна «Сила» керує всім набором одразу." + MARKS_UK,
+         params=[
+             choice("kind", "Preset", "Пресет", "Пресет", 10, KINDS),
+             f("strength", "Strength", "Сила", "Сила", 1, 0, 3, percent=True),
+             *beat()],
+         presets=KINDS,
+         passes=[("lit", S.HITS_BRIGHT, 4, "kind", 15.5), ("soft", S.bloom("lit", 0.015), 4, "kind", 15.5), ("broad", S.bloom("soft", 0.06), 8, "kind", 15.5)],
+         sksl=S.HITS),
+    dict(id="grade", name="Color Correction", ru="Цветокоррекция", uk="Корекція кольору", category="color", after="coloradjust",
+         description="Every color setting in one place: exposure, brightness, contrast, highlights, shadows, temperature, tint, saturation, vibrance and hue, a curve for each channel, and each color on its own. The Color Correction button puts it on one element or on the whole edit.",
+         dru="Все настройки цвета в одном месте: экспозиция, яркость, контраст, светлые участки, тени, температура, тинт, насыщенность, сочность и оттенок, кривая для каждого канала и каждый цвет отдельно. Кнопка «Цветокоррекция» ставит его на один элемент или на весь эдит.",
+         duk="Усі налаштування кольору в одному місці: експозиція, яскравість, контраст, світлі ділянки, тіні, температура, тинт, насиченість, соковитість і відтінок, крива для кожного каналу та кожен колір окремо. Кнопка «Корекція кольору» ставить його на один елемент або на весь едіт.",
+         params=GRADE,
+         sksl=S.GRADE),
 ]
 
 INPUTS = ["time", "cycles", "beat", "beatTime", "beatIndex", "drawn"]
-KIND = {"float": "uniform float {};", "choice": "uniform float {};", "switch": "uniform float {};", "color": "layout(color) uniform half4 {};"}
+KIND = {"float": "uniform float {};", "angle": "uniform float {};", "choice": "uniform float {};", "switch": "uniform float {};", "color": "layout(color) uniform half4 {};"}
 
 
 def mentions(text, name):
@@ -180,14 +247,21 @@ def declare(body, params, targets, whole):
 def definition(e):
     params = [p[0] for p in e["params"]]
     targets, passes = [], []
-    for target, body, down in e.get("passes", []):
-        passes.append({"target": target, "sksl": declare(body, params, targets, False), "downsample": down})
+    for target, body, down, *only in e.get("passes", []):
+        passes.append({"target": target, "sksl": declare(body, params, targets, False), "downsample": down} | ({"when": {"param": only[0], "above": only[1]}} if only else {}))
         targets.append(target)
     out = {"id": e["id"], "name": e["name"], "category": e["category"], "since": SINCE, "description": e["description"], "params": params}
+    out |= {k: e[k] for k in ("also", "aliases") if k in e}
+    if "presets" in e:
+        out["presets"] = [{"name": n[0], "params": {"kind": i}} for i, n in enumerate(e["presets"])]
     if passes:
         out["passes"] = passes
     out["sksl"] = declare(e["sksl"], params, targets, True)
     return out
+
+
+def slug(name):
+    return re.sub("[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
 def words(e, lang):
@@ -195,7 +269,8 @@ def words(e, lang):
     params = {}
     for p in e["params"]:
         params[p[0]["id"]] = {"label": p[at]} | ({"options": [o[at] for o in p[3]]} if len(p) > 3 else {})
-    return {"description": e["d" + lang], "name": e[lang], "params": params}
+    named = {"presets": {slug(n[0]): n[at] for n in e["presets"]}} if "presets" in e else {}
+    return {"description": e["d" + lang], "name": e[lang], "params": params} | named
 
 
 def main():

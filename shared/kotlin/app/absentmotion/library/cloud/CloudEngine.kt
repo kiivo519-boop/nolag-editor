@@ -108,6 +108,10 @@ class CloudEngine(
     @Volatile var busy = false
         private set
 
+    /** How many of the projects here are also in Drive. */
+    @Volatile var shared = 0
+        private set
+
     fun hurried(): Boolean = touched.values.any(::due)
 
     /** Files of which this device has no original yet. */
@@ -126,6 +130,7 @@ class CloudEngine(
         shelf.heads.forEach { (project, heads) -> take(project, heads, shelf) }
         sendProjects(shelf)
         files(shelf)
+        shared = state.tracks.values.count { it.version.isNotEmpty() }
         progress(CloudProgress(CloudWork.Idle, 0, 0))
         false
     } catch (_: Hurry) { true }

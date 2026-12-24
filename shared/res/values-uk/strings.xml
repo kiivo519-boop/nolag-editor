@@ -3678,7 +3678,8 @@
     <string name="cloud_page_cancelled">Вхід скасовано. Повертайся в AbsentMotion.</string>
     <string name="cloud_sign_cancelled">Вхід скасовано</string>
     <string name="cloud_sign_failed">Увійти не вдалося. Перевір інтернет і спробуй ще раз</string>
-    <string name="cloud_state_done">Усі проєкти синхронізовано</string>
+    <string name="cloud_state_done">Усе синхронізовано. Проєктів на Диску: %1$d</string>
+    <string name="cloud_state_empty">Вхід виконано, на Диску поки немає проєктів. Зміни тут будь-який, і він надішлеться туди</string>
     <string name="cloud_state_projects">Перевіряю проєкти</string>
     <string name="cloud_state_small">Надсилаю малі копії відео</string>
     <string name="cloud_state_originals">Надсилаю оригінали: %1$s</string>
@@ -3697,4 +3698,7 @@
     <string name="cloud_newer">На іншому пристрої є новіші зміни «%1$s». Закрий проєкт, щоб їх отримати</string>
     <string name="cloud_small_title">Оригінали ще в дорозі</string>
     <string name="cloud_small_text">Поки що тут лише малі копії цих файлів, і відео вийде менш чітким:\n%1$s</string>
+    <string name="grade_title">Корекція кольору</string>
+    <string name="grade_this">Лише на цей елемент</string>
+    <string name="grade_everything">На весь едіт</string>
 </resources>

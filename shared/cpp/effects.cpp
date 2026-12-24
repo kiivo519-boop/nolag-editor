@@ -319,14 +319,14 @@ const std::unordered_map<std::string_view, std::vector<std::string_view>>& ZoomS
         {"absent.vortexblur", {}}, {"absent.warmglow", {"blur"}}, {"absent.warpblur", {}}, {"absent.wavewarp", {}}, {"absent.wipe", {}},
         {"absent.breakcore", {}}, {"absent.deepglow", {"blur"}}, {"absent.fireaura", {}},
         {"absent.liveoutline", {"width"}}, {"absent.neonaura", {"width"}}, {"absent.schizomax", {}}, {"absent.strobe", {}},
-        {"absent.blobtrack", {"width", "textSize"}},
+        {"absent.blobtrack", {"width", "textSize"}}, {"absent.fabric", {}}, {"absent.grade", {}}, {"absent.hitpresets", {}},
     };
     return kSafe;
 }
 
 /** These are drawn smaller in a small preview, but not larger when a layer is shown larger than it is. */
 bool ShrinkOnly(std::string_view id) {
-    static const std::array<std::string_view, 8> kIds = {"absent.blobtrack", "absent.breakcore", "absent.deepglow", "absent.fireaura",
+    static const std::array<std::string_view, 10> kIds = {"absent.blobtrack", "absent.breakcore", "absent.deepglow", "absent.fabric", "absent.fireaura", "absent.hitpresets",
                                                          "absent.liveoutline", "absent.neonaura", "absent.schizomax", "absent.strobe"};
     return std::find(kIds.begin(), kIds.end(), id) != kIds.end();
 }
@@ -2233,7 +2233,10 @@ bool EffectRuntime::steady(const Layer& layer, float from, float to) const {
             if (sway && (!still(sway->anim) || sway->anim.get(0, from, 0) >= 0.5f)) return false;
         }
         const Definition* d = find(e.id);
-        if (d && (d->timed || d->below)) return false;
+        // Woven threads stay where they are until they are told to change.
+        const Property* changes = e.id == "absent.fabric" ? e.prop("speed") : nullptr;
+        const bool waits = e.id == "absent.fabric" && (!changes || (still(changes->anim) && changes->anim.get(0, from, 0) < 0.001f));
+        if (d && ((d->timed && !waits) || d->below)) return false;
         if (d && !std::all_of(d->defaults.begin(), d->defaults.end(), [&](const auto& k) { return still(k.second); })) return false;
         return std::all_of(e.props.begin(), e.props.end(), [&](const Property& p) { return still(p.anim); });
     });

@@ -496,6 +496,7 @@ class EditorState(
         var changed = direct
         if (flags and EDIT_FLAG_GROUPS != 0) changed = changed.withMattesFollowing(before)
         if (flags and EDIT_FLAG_OUTLINE != 0) changed = changed.withOutlinesFollowing(before)
+        if (changed.node !== before.node) changed = changed.withGradesFollowing(before)
         return changed
     }
 

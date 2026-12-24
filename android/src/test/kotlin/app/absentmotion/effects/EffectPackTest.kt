@@ -222,7 +222,7 @@ class EffectPackTest {
     }
 
     @Test fun beatEffectsReadTheBeatAndExplainMarkBeats() {
-        val own = setOf("schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack")
+        val own = setOf("hitpresets", "schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack")
         val beat = catalog.definitions.filter { it.key.startsWith("beat") }
         assertTrue(beat.size in 6..10)
         for (effect in catalog.definitions.filter { it.key in own }) {

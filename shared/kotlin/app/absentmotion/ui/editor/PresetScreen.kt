@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +76,15 @@ import app.absentmotion.editor.canSavePreset
 import app.absentmotion.editor.savePreset
 import app.absentmotion.editor.applyPresetToLayers
 import app.absentmotion.editor.MultiSelect
+import app.absentmotion.editor.EditorPanel
+import app.absentmotion.editor.addEffectToChosen
+import app.absentmotion.editor.markBeatsFor
+import app.absentmotion.model.Layer
+import app.absentmotion.model.addEffect
+import app.absentmotion.model.effects
+import app.absentmotion.ui.editor.effects.Thumbnail
+import app.absentmotion.ui.editor.effects.blockedCategory
+import app.absentmotion.ui.editor.effects.usable
 import app.absentmotion.engine.PreviewView
 import app.absentmotion.library.PresetStore
 import app.absentmotion.library.SavedPreset
@@ -92,6 +102,8 @@ import app.absentmotion.R
 import app.absentmotion.ui.HoldName
 import app.absentmotion.ui.home.DialogPill
 
+/** The effect whose presets are listed under the saved ones. */
+internal const val ReadyPresets = "absent.hitpresets"
 private val RowShape = RoundedCornerShape(12.dp)
 private val Orange get() = Am.Accent
 private val Grip get() = Am.Caption
@@ -123,7 +135,14 @@ fun PresetScreen(state: EditorState) {
         return
     }
     val current = presets.firstOrNull { it.id == chosen }
-    val shown = remember(current) { current?.layerFor(base.kind)?.let { applyPreset(base, it) } ?: base }
+    val catalog by state.engine.effects.collectAsState()
+    val ready = catalog.find(ReadyPresets)?.takeIf { it.usable(blockedCategory(base), base.kind) }
+    val readyChosen = ready?.presets?.firstOrNull { ReadyPresets + it.slug == chosen }
+    val shown = remember(current, readyChosen) {
+        if (ready != null && readyChosen != null) base.addEffect(ready.instance(readyChosen, base.endTime - base.startTime))
+        else current?.layerFor(base.kind)?.let { applyPreset(base, it) } ?: base
+    }
+    val anyChosen = current != null || readyChosen != null
     val scene = remember(shown) {
         val node = state.scene.node
         val layer = shown.node.with("parent", null).with("clippingMask", null).with("hidden", null)
@@ -157,7 +176,19 @@ fun PresetScreen(state: EditorState) {
     }
 
     val applyChosen: () -> Unit = {
-        if (current != null) {
+        if (ready != null && readyChosen != null) {
+            val make = { layer: Layer -> ready.instance(readyChosen, layer.endTime - layer.startTime) }
+            if (targets.isEmpty()) state.edit { s -> s.update(base.id) { it.addEffect(make(it)) } }
+            else state.addEffectToChosen(targets, { !ready.usable(blockedCategory(it), it.kind) }, make)
+            state.presetsOpen = false
+            state.markBeatsFor(context, ready.id)
+            // Its settings are next: one of them is the strength of the whole set.
+            if (targets.isEmpty() && state.selected?.id == base.id) {
+                state.panel = EditorPanel.Effects
+                state.effectIndex = (state.selected?.effects?.size ?: 0) - 1
+            }
+            Toast.makeText(context, context.getString(R.string.preset_applied), Toast.LENGTH_SHORT).show()
+        } else if (current != null) {
             val before = state.scene.node
             if (targets.isEmpty()) state.applyPreset(current) else state.edit { it.applyPresetToLayers(targets, current) }
             state.presetsOpen = false
@@ -205,10 +236,10 @@ fun PresetScreen(state: EditorState) {
             Box(Modifier.padding(end = 8.dp)) { savePill() }
             Box(Modifier.padding(end = 8.dp)) { loadPill() }
             Box(
-                Modifier.padding(end = 6.dp).height(32.dp).clip(RoundedCornerShape(8.dp)).background(if (current == null) Am.Field else Am.Accent)
-                    .then(if (current == null) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = applyChosen)).padding(horizontal = 16.dp),
+                Modifier.padding(end = 6.dp).height(32.dp).clip(RoundedCornerShape(8.dp)).background(if (!anyChosen) Am.Field else Am.Accent)
+                    .then(if (!anyChosen) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = applyChosen)).padding(horizontal = 16.dp),
                 Alignment.Center,
-            ) { Text(stringResource(R.string.apply), color = if (current == null) Am.OnDarkDim else Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+            ) { Text(stringResource(R.string.apply), color = if (!anyChosen) Am.OnDarkDim else Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
             DeskIcon(ChromeIcons.Close, deskShortcut(R.string.action_close, "Esc")) { state.presetsOpen = false }
         } else {
         Spacer(Modifier.height(16.dp))
@@ -220,10 +251,10 @@ fun PresetScreen(state: EditorState) {
             Text(stringResource(R.string.try_a_preset), Modifier.weight(1f).padding(horizontal = 4.dp), color = Am.OnDark, fontWeight = FontWeight.Bold, maxLines = 1,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(12.sp, 22.sp))
             Box(
-                Modifier.padding(start = 4.dp, end = 16.dp).height(38.dp).widthIn(min = 72.dp).clip(RoundedCornerShape(8.dp)).background(if (current == null) Am.Accent.copy(alpha = DimAlpha) else Am.Accent)
-                    .then(if (current == null) Modifier else Modifier.clickable(onClick = applyChosen)).padding(horizontal = 16.dp),
+                Modifier.padding(start = 4.dp, end = 16.dp).height(38.dp).widthIn(min = 72.dp).clip(RoundedCornerShape(8.dp)).background(if (!anyChosen) Am.Accent.copy(alpha = DimAlpha) else Am.Accent)
+                    .then(if (!anyChosen) Modifier else Modifier.clickable(onClick = applyChosen)).padding(horizontal = 16.dp),
                 Alignment.Center,
-            ) { Text(stringResource(R.string.apply), color = if (current == null) Am.OnAccent.copy(alpha = DimAlpha) else Am.OnAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+            ) { Text(stringResource(R.string.apply), color = if (!anyChosen) Am.OnAccent.copy(alpha = DimAlpha) else Am.OnAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) { savePill(); loadPill() }
         }
@@ -250,15 +281,6 @@ fun PresetScreen(state: EditorState) {
         val listContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         val presetList = rememberLazyListState()
         LazyColumn(Modifier.padding(horizontal = 16.dp).fillMaxWidth().then(if (wide) Modifier.fillMaxSize() else if (desk) Modifier.heightIn(min = 120.dp, max = 204.dp).deskScrollbar(presetList) else Modifier.weight(1f)), presetList) {
-            if (loaded?.isEmpty() == true) item {
-                Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(R.string.no_presets_saved_yet), color = Am.OnDark, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        stringResource(R.string.save_a_layer_s_settings_and), Modifier.padding(vertical = 12.dp),
-                        color = Am.OnDarkDim, fontSize = 14.sp, textAlign = TextAlign.Center,
-                    )
-                }
-            }
             items(presets, key = { it.id }) { preset ->
                 Row(
                     Modifier.padding(bottom = 12.dp).fillMaxWidth().height(48.dp).clip(RowShape)
@@ -280,6 +302,32 @@ fun PresetScreen(state: EditorState) {
                             }
                         }
                     }
+                }
+            }
+            if (ready != null && ready.presets.isNotEmpty()) {
+                item(key = ReadyPresets) { Text(ready.name, Modifier.padding(top = 4.dp, bottom = 10.dp), color = Am.OnDarkDim, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+                items(ready.presets, key = { ReadyPresets + it.slug }) { preset ->
+                    Row(
+                        Modifier.padding(bottom = 12.dp).fillMaxWidth().height(48.dp).clip(RowShape)
+                            .background(if (ReadyPresets + preset.slug == chosen) Am.Field else Am.Button)
+                            .clickable { chosen = ReadyPresets + preset.slug; pos = 0; playing = true },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Thumbnail(catalog, ready.thumbnail(preset), Modifier.size(48.dp))
+                        Text(
+                            preset.name, Modifier.weight(1f).padding(horizontal = 12.dp), color = Am.OnDark, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            if (loaded?.isEmpty() == true) item {
+                Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.no_presets_saved_yet), color = Am.OnDark, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        stringResource(R.string.save_a_layer_s_settings_and), Modifier.padding(vertical = 12.dp),
+                        color = Am.OnDarkDim, fontSize = 14.sp, textAlign = TextAlign.Center,
+                    )
                 }
             }
         }

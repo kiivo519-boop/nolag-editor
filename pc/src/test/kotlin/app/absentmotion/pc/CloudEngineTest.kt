@@ -86,9 +86,12 @@ class CloudEngineTest {
     @Test fun `a project and its files reach the other device and come back changed`() {
         val clip = pc.clip("clip one.mp4", 14 shl 20)
         val picture = pc.clip("p.png", 300)
+        phone.sync()
+        assertEquals("nothing is in Drive yet", 0, phone.engine.shared)
         pc.save("a", "Edit", "one", clip, picture)
         pc.sync()
         phone.sync()
+        assertEquals(listOf(1, 1), listOf(pc.engine.shared, phone.engine.shared))
         val id = phone.id("Edit")
         assertEquals("one", phone.lines(id)[1])
         assertArrayEquals(bytes(picture), bytes(phone.lines(id)[3]))

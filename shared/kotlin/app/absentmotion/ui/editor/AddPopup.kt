@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.addShape
 import app.absentmotion.editor.addText
+import app.absentmotion.editor.gradeAll
 import app.absentmotion.editor.startFreehand
 import app.absentmotion.editor.startVectorDrawing
 import app.absentmotion.model.ShapeCatalog
@@ -113,6 +114,21 @@ fun AddButton(state: EditorState, modifier: Modifier = Modifier) {
             Icon(ChromeIcons.Plus, stringResource(R.string.add_layer), Modifier.size(24.dp), tint = Am.Accent)
         }
         HoldName(stringResource(R.string.add_layer))
+    }
+}
+
+/** Corrects the colors of the whole edit; an element that is chosen has its own button among its tools. */
+@Composable
+internal fun GradeButton(state: EditorState, modifier: Modifier = Modifier) {
+    val press = remember { MutableInteractionSource() }
+    Box(modifier.size(57.dp, 73.dp).tutorialGuard().clickable(interactionSource = press, indication = null) { state.gradeAll() }, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(47.dp).pressScale(press).shadow(4.dp, CircleShape).background(Disc, CircleShape).border(1.8.dp, DotIdle, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(PanelIcons.ColorWheel, stringResource(R.string.grade_title), Modifier.size(24.dp), tint = Am.OnDark)
+        }
+        HoldName(stringResource(R.string.grade_title))
     }
 }
 

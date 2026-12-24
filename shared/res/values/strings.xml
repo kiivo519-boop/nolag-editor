@@ -3625,7 +3625,8 @@
     <string name="cloud_page_cancelled">Sign-in was cancelled. You can go back to AbsentMotion.</string>
     <string name="cloud_sign_cancelled">Sign-in was cancelled</string>
     <string name="cloud_sign_failed">Could not sign in. Check the connection and try again</string>
-    <string name="cloud_state_done">All projects are in sync</string>
+    <string name="cloud_state_done">All in sync. Projects in Drive: %1$d</string>
+    <string name="cloud_state_empty">You are signed in, and Drive has no projects yet. Change any project here and it will be sent</string>
     <string name="cloud_state_projects">Checking projects</string>
     <string name="cloud_state_small">Sending small copies of clips</string>
     <string name="cloud_state_originals">Sending originals: %1$s</string>
@@ -3644,4 +3645,7 @@
     <string name="cloud_newer">“%1$s” has newer changes on your other device. Close the project to get them</string>
     <string name="cloud_small_title">Originals are still on their way</string>
     <string name="cloud_small_text">These files are here only as small copies so far, so the video would come out less sharp:\n%1$s</string>
+    <string name="grade_title">Color Correction</string>
+    <string name="grade_this">This element only</string>
+    <string name="grade_everything">The whole edit</string>
 </resources>

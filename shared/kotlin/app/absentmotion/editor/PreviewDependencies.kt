@@ -49,7 +49,7 @@ private fun XmlNode.references(): Set<String> = buildSet {
 
 private fun XmlNode.innerIds(): List<String> = children.flatMap { c -> listOfNotNull(c["id"]?.takeIf { c.name in Scene.LAYER_TAGS }) + c.innerIds() }
 
-private val BeatReaders = setOf("absent.particles", "absent.schizomax", "absent.breakcore", "absent.strobe", "absent.fireaura", "absent.neonaura", "absent.liveoutline", "absent.blobtrack")
+private val BeatReaders = setOf("absent.particles", "absent.schizomax", "absent.hitpresets", "absent.breakcore", "absent.strobe", "absent.fireaura", "absent.neonaura", "absent.liveoutline", "absent.blobtrack")
 
 /** Whether the effect listens to the project's beat marks. */
 internal fun readsBeats(effect: String): Boolean = effect.startsWith("absent.beat") || effect in BeatReaders

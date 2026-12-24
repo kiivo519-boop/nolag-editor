@@ -38,6 +38,9 @@ class CloudRowsShotTest {
                 CloudSync.pretend(CloudView(signedIn = true, email = "someone@example.com", work = CloudWork.OriginalUp, done = 48L shl 20, total = 310L shl 20))
                 shot("3-sending")
                 onNodeWithText("someone@example.com").assertExists()
+                CloudSync.pretend(CloudView(signedIn = true, email = "someone@example.com", synced = true))
+                shot("4-nothing-sent")
+                onNodeWithText(Strings.get(R.string.cloud_state_empty)).assertExists()
                 onNodeWithText(Strings.get(R.string.cloud_sign_out)).assertExists()
             }
         } finally { Am.palette = before }

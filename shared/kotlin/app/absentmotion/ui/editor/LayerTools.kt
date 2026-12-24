@@ -1,5 +1,8 @@
 package app.absentmotion.ui.editor
 
+import app.absentmotion.editor.gradeAll
+import app.absentmotion.editor.gradeSelected
+import app.absentmotion.editor.gradesAll
 import app.absentmotion.editor.openEasing
 import app.absentmotion.ui.theme.pressShape
 import app.absentmotion.ui.adaptive.deskLayout
@@ -214,6 +217,15 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
             Presence(controls) { TransformControlsMenu(state) { basic -> controls = false; if (basic != null) state.panel = EditorPanel.MoveTransform } }
         }) { state.panel = EditorPanel.MoveTransform }
         val blending = Tile(Blending) { state.panel = EditorPanel.Blending }
+        var grading by remember(state.selectedId) { mutableStateOf(false) }
+        val grade = Tile(ColorCorrection, menu = {
+            Presence(grading) {
+                MenuPopup(DropOrRise, { grading = false }) {
+                    MenuRow(stringResource(R.string.grade_this)) { grading = false; state.gradeSelected() }
+                    MenuRow(stringResource(R.string.grade_everything), divider = true) { grading = false; state.gradeAll() }
+                }
+            }
+        }) { if (still?.gradesAll == true) state.gradeAll() else grading = true }
         val rows = when (kind) {
             "audio" -> {
                 val links = still.beatLinks
@@ -234,7 +246,7 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
                 listOf(presets, Tile(CameraMoves) { state.playing = false; moving = true }),
             )
             "model" -> listOf(
-                listOf(Tile(ModelOptions) { state.panel = EditorPanel.Model }, blending),
+                listOf(Tile(ModelOptions) { state.panel = EditorPanel.Model }, blending, grade),
                 listOf(transform, presets, effects),
             )
             "light" -> listOf(listOf(Tile(LightOptions) { state.panel = EditorPanel.Light }, transform))
@@ -250,7 +262,7 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
                     else -> Tile(EditShape) { state.panel = EditorPanel.EditShape }
                 }
                 listOf(
-                    listOfNotNull(Tile(ColorFill) { state.panel = EditorPanel.ColorFill }, Tile(BorderShadow) { state.panel = EditorPanel.BorderShadow }, blending,
+                    listOfNotNull(Tile(ColorFill) { state.panel = EditorPanel.ColorFill }, Tile(BorderShadow) { state.panel = EditorPanel.BorderShadow }, blending, grade,
                         if (still?.picksFrames == true) Tile(FramePick, active = still.element(FrameRef) != null) { state.panel = EditorPanel.Frame } else null),
                     listOfNotNull(transform, edit, presets, effects),
                 )
@@ -406,6 +418,7 @@ private class Tile(val tool: Tool, val enabled: Boolean = true, val active: Bool
 private val ColorFill = Tool(R.string.layer_tool_fill_color, PanelIcons.PaintBucket, 18.1f)
 private val BorderShadow = Tool(R.string.layer_tool_frame_shadow, PanelIcons.BorderShadow, 18.1f)
 private val Blending = Tool(R.string.layer_tool_opacity_blend, PanelIcons.Blending, 18.3f)
+private val ColorCorrection = Tool(R.string.grade_title, PanelIcons.ColorWheel, 18.3f)
 private val MoveTransform = Tool(R.string.layer_tool_transform, PanelIcons.MoveTransform, 18.1f)
 private val EditShape = Tool(R.string.layer_tool_shape_options, PanelIcons.EditShape, 16f)
 private val EditText = Tool(R.string.layer_tool_edit_text, TextIcons.Edit, 16f)
