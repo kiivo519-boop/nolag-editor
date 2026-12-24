@@ -51,4 +51,9 @@ jobs:
       - name: Compile the desktop app
         run: cd pc && ./gradlew --no-daemon compileKotlin
       - name: The exchange between devices
-        run: cd pc && ./gradlew --no-daemon test --tests "app.absentmotion.pc.CloudEngineTest" --tests "app.absentmotion.pc.GoogleSignInTest"
+        run: |
+          mkdir -p pc/build/native && touch pc/build/native/libamdesktop.so
+          cd pc && ./gradlew --no-daemon test -x nativeBuild --tests "app.absentmotion.pc.Cloud*" --tests "app.absentmotion.pc.GoogleSignInTest"
+      - name: What went wrong
+        if: failure()
+        run: python3 -c "import glob,re,html;[print(html.unescape(t)[:3000]) for f in glob.glob('pc/build/test-results/test/*.xml') for t in re.findall(r'<failure message=.*?</failure>',open(f).read(),re.S)]"

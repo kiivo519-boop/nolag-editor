@@ -288,7 +288,7 @@ object CloudSync {
 }
 
 /** The app's projects and files for the exchange. */
-private class CloudFiles(private val app: Context, private val openId: () -> String?, private val stopped: () -> Boolean) : CloudProjects {
+internal class CloudFiles(private val app: Context, private val openId: () -> String?, private val stopped: () -> Boolean) : CloudProjects {
     private val store = ProjectStore(app)
     private val access = MediaAccess.forApp(app)
 
