@@ -158,7 +158,7 @@ private fun CrashDetails(log: CrashEntry, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(14.dp))
             SelectionContainer {
-                Text(detail, color = Am.HomeInk, fontSize = 11.sp, lineHeight = 15.sp, fontFamily = FontFamily.Monospace)
+                Text(app.absentmotion.library.newestLines(detail, if (log.reason == app.absentmotion.library.CrashReason.Journal) 16_000 else Int.MAX_VALUE), color = Am.HomeInk, fontSize = 11.sp, lineHeight = 15.sp, fontFamily = FontFamily.Monospace)
             }
         }
     }

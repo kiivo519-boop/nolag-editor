@@ -217,7 +217,7 @@ private fun CrashDetails(log: CrashEntry, onBack: () -> Unit) {
             Text(sentence, Modifier.padding(top = 2.dp), color = Am.Navy, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
             SelectionContainer {
-                Text(detail, Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Am.HomePanel).padding(14.dp), color = Am.HomeInk, fontSize = 12.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace)
+                Text(app.absentmotion.library.newestLines(detail, if (log.reason == app.absentmotion.library.CrashReason.Journal) 16_000 else Int.MAX_VALUE), Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Am.HomePanel).padding(14.dp), color = Am.HomeInk, fontSize = 12.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace)
             }
         }
     }
