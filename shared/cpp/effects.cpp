@@ -319,14 +319,14 @@ const std::unordered_map<std::string_view, std::vector<std::string_view>>& ZoomS
         {"absent.vortexblur", {}}, {"absent.warmglow", {"blur"}}, {"absent.warpblur", {}}, {"absent.wavewarp", {}}, {"absent.wipe", {}},
         {"absent.breakcore", {}}, {"absent.deepglow", {"blur"}}, {"absent.fireaura", {}},
         {"absent.liveoutline", {"width"}}, {"absent.neonaura", {"width"}}, {"absent.schizomax", {}}, {"absent.strobe", {}},
-        {"absent.blobtrack", {"width", "textSize"}}, {"absent.fabric", {}},
+        {"absent.blobtrack", {"width", "textSize"}}, {"absent.fabric", {}}, {"absent.hitpresets", {}},
     };
     return kSafe;
 }
 
 /** These are drawn smaller in a small preview, but not larger when a layer is shown larger than it is. */
 bool ShrinkOnly(std::string_view id) {
-    static const std::array<std::string_view, 9> kIds = {"absent.blobtrack", "absent.breakcore", "absent.deepglow", "absent.fabric", "absent.fireaura",
+    static const std::array<std::string_view, 10> kIds = {"absent.blobtrack", "absent.breakcore", "absent.deepglow", "absent.fabric", "absent.fireaura", "absent.hitpresets",
                                                          "absent.liveoutline", "absent.neonaura", "absent.schizomax", "absent.strobe"};
     return std::find(kIds.begin(), kIds.end(), id) != kIds.end();
 }

@@ -148,6 +148,7 @@ jobs:
           " "$1")
             echo "tap $1: ${at:-not there}"; [ -n "$at" ] && adb shell input tap $at && sleep ${2:-4}
           }
+          words() { adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb shell cat /sdcard/u.xml | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | tr '\n' '|' | cut -c1-900; echo; }
           pictures() { for f in shots/*.png; do echo "SHOT $f"; ffmpeg -v error -y -i $f -vf scale=360:-2 -q:v 5 /tmp/s.jpg && base64 -w0 /tmp/s.jpg; echo; done; }
           signed() {
             adb shell am force-stop $P; adb shell am start -n $P/app.absentmotion.MainActivity --es onboarding done > /dev/null; sleep 25
@@ -172,6 +173,11 @@ jobs:
             signed before; adb shell run-as $P md5sum files/cloud/account.json
             echo "THE NEW ONE OVER IT:"; adb install -r apk/new.apk; version
             adb shell run-as $P md5sum files/cloud/account.json; signed after; adb shell run-as $P md5sum files/cloud/account.json
+            # The ready presets, from the project list to the effect on the layer.
+            adb shell am force-stop $P; adb shell am start -n $P/app.absentmotion.MainActivity --es onboarding done > /dev/null; sleep 20
+            tap "Kept project" 10; shot editor; tap "box" 4 || tap "Box" 4; shot picked; words
+            tap "Presets" 5; shot presets; tap "Combo Hit" 5; shot combo; tap "Apply" 6; shot applied; words
+            sleep 5; adb shell run-as $P cat files/projects/11111111-2222-3333-4444-555555555555.xml | grep -o 'absent.hitpresets.\{0,300\}'
             adb shell run-as $P ls files/projects; adb logcat -d -s AndroidRuntime:E | tail; pictures; exit 0
           fi
           list > before.txt; cat before.txt

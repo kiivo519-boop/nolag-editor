@@ -188,9 +188,10 @@ class Page:
 
 def fork_english():
     """The fork's own effects in English, for the languages they are not translated into yet."""
-    names = ("schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack", "fabric")
+    names = ("schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack", "fabric", "hitpresets")
     return {e["id"]: {"name": e["name"], "description": e["description"],
-                      "params": {p["id"]: {"label": p["label"], "options": p.get("options")} for p in e["params"]}}
+                      "params": {p["id"]: {"label": p["label"], "options": p.get("options")} for p in e["params"]},
+                      "presets": {slugify(p["name"]): p["name"] for p in e.get("presets") or []}}
             for e in load_effects() if e["id"] in names}
 
 

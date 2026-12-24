@@ -45,6 +45,14 @@ MARKS = " Uses the marks made with Mark Beats on the music clip; without them it
 MARKS_RU = " Биты берутся из меток «Отметить биты» на клипе с музыкой, без меток эффект идёт по настройке BPM."
 MARKS_UK = " Біти беруться з міток «Позначити біти» на кліпі з музикою, без міток ефект іде за налаштуванням BPM."
 
+KINDS = [  # English, Russian, Ukrainian; the last two need the blurred copies
+    ("Zoom Punch", "Зум-удар", "Зум-удар"), ("Shake", "Тряска", "Тряска"), ("Flash", "Вспышка", "Спалах"), ("Darken", "Затемнение", "Затемнення"),
+    ("RGB Hit", "RGB-удар", "RGB-удар"), ("Glitch Hit", "Глитч-удар", "Гліч-удар"), ("Rush", "Рывок", "Ривок"), ("Swing", "Качели", "Гойдалка"),
+    ("Wave", "Волна", "Хвиля"), ("Double Zoom", "Двойной зум", "Подвійний зум"), ("Combo Hit", "Комбо-удар", "Комбо-удар"),
+    ("Flash & Zoom", "Вспышка с зумом", "Спалах із зумом"), ("Light Leak Hit", "Удар засветкой", "Удар засвіткою"), ("Burn Flash", "Прожог", "Пропал"),
+    ("VHS Break", "VHS-срыв", "VHS-зрив"), ("Film Look", "Кинокадр", "Кінокадр"), ("Glow Hit", "Свечение", "Світіння"), ("Explosion", "Взрыв", "Вибух"),
+]
+
 EFFECTS = [
     dict(id="schizomax", name="Schizomax", ru="Шизомакс", uk="Шизомакс", category="distort", after="glitch",
          description="One dial from 0 to 100: the further it goes, the wilder the shake, zoom, color split, glitch, fisheye, acid colors and inversion get." + MARKS,
@@ -164,11 +172,23 @@ EFFECTS = [
              f("threads", "Threads", "Количество нитей", "Кількість ниток", 127, 20, 400, 1),
              ({"id": "angle", "label": "Angle", "type": "angle", "default": 17, "min": 0, "max": 3600, "step": 0.5}, "Угол", "Кут"),
              f("color", "Color Specks", "Цветные крапинки", "Кольорові цятки", 0.5, 0, 2, percent=True),
-             f("bright", "Bright Parts", "Светлые места", "Світлі місця", 0.25, 0, 1, percent=True),
+             f("lights", "Bright Parts", "Светлые места", "Світлі місця", 0.25, 0, 1, percent=True),
              f("crisp", "Sharpness", "Резкость", "Різкість", 0.6, 0, 2, percent=True),
              f("speed", "Changes Per Second", "Смен в секунду", "Змін за секунду", 0, 0, 30, 1),
              f("seed", "Seed", "Случайность", "Випадковість", 0, 0, 1000, 1)],
          sksl=S.FABRIC),
+    dict(id="hitpresets", name="Hit Presets", ru="Готовые пресеты", uk="Готові пресети", category="move", after="schizomax", also=["color", "distort"],
+         aliases=["preset", "edit presets", "beat presets"],
+         description="Ready looks for edits that hit on every beat: zoom, shake, flash, RGB, glitch, glow and whole sets such as Combo Hit and Explosion. One Strength setting drives everything in the set." + MARKS,
+         dru="Готовые наборы для эдитов, которые бьют на каждый бит: зум, тряска, вспышка, RGB, глитч, свечение и целые комбо вроде «Комбо-удар» и «Взрыв». Одна «Сила» управляет всем набором сразу." + MARKS_RU,
+         duk="Готові набори для едітів, що б'ють на кожен біт: зум, тряска, спалах, RGB, гліч, світіння та цілі комбо на кшталт «Комбо-удар» і «Вибух». Одна «Сила» керує всім набором одразу." + MARKS_UK,
+         params=[
+             choice("kind", "Preset", "Пресет", "Пресет", 10, KINDS),
+             f("strength", "Strength", "Сила", "Сила", 1, 0, 3, percent=True),
+             *beat()],
+         presets=KINDS,
+         passes=[("lit", S.HITS_BRIGHT, 4, "kind", 15.5), ("soft", S.bloom("lit", 0.015), 4, "kind", 15.5), ("broad", S.bloom("soft", 0.06), 8, "kind", 15.5)],
+         sksl=S.HITS),
 ]
 
 INPUTS = ["time", "cycles", "beat", "beatTime", "beatIndex", "drawn"]
@@ -194,14 +214,21 @@ def declare(body, params, targets, whole):
 def definition(e):
     params = [p[0] for p in e["params"]]
     targets, passes = [], []
-    for target, body, down in e.get("passes", []):
-        passes.append({"target": target, "sksl": declare(body, params, targets, False), "downsample": down})
+    for target, body, down, *only in e.get("passes", []):
+        passes.append({"target": target, "sksl": declare(body, params, targets, False), "downsample": down} | ({"when": {"param": only[0], "above": only[1]}} if only else {}))
         targets.append(target)
     out = {"id": e["id"], "name": e["name"], "category": e["category"], "since": SINCE, "description": e["description"], "params": params}
+    out |= {k: e[k] for k in ("also", "aliases") if k in e}
+    if "presets" in e:
+        out["presets"] = [{"name": n[0], "params": {"kind": i}} for i, n in enumerate(e["presets"])]
     if passes:
         out["passes"] = passes
     out["sksl"] = declare(e["sksl"], params, targets, True)
     return out
+
+
+def slug(name):
+    return re.sub("[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
 def words(e, lang):
@@ -209,7 +236,8 @@ def words(e, lang):
     params = {}
     for p in e["params"]:
         params[p[0]["id"]] = {"label": p[at]} | ({"options": [o[at] for o in p[3]]} if len(p) > 3 else {})
-    return {"description": e["d" + lang], "name": e[lang], "params": params}
+    named = {"presets": {slug(n[0]): n[at] for n in e["presets"]}} if "presets" in e else {}
+    return {"description": e["d" + lang], "name": e[lang], "params": params} | named
 
 
 def main():

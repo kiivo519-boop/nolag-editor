@@ -644,12 +644,186 @@ half4 main(float2 coord) {
     }
     float l = clamp(dot(float3(rgb), float3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
     float dark = smoothstep(0.02, 0.14, l);
-    float shade = 1.0 - (1.0 - bright) * smoothstep(0.38, 0.72, l);
+    float shade = 1.0 - (1.0 - lights) * smoothstep(0.38, 0.72, l);
     float k = strength * seen * shade;
     float3 tint = float3(h.y, h.z, -0.6 * (h.y + h.z));
     tint -= dot(tint, float3(0.2126, 0.7152, 0.0722));
     float gain = lift * min(0.23 * l, 0.1) * (0.2 + 0.8 * smoothstep(0.02, 0.3, l));
     float3 add = float3(gain) + tint * color * (0.006 + 0.13 * smoothstep(0.12, 0.4, l)) * dark;
     return half4(half3(clamp(float3(rgb) + add * k, 0.0, 1.0)) * c.a, c.a);
+}
+"""
+
+HITS_BRIGHT = """half4 main(float2 xy) {
+    half4 c = image.eval(xy);
+    half l = max(max(c.r, c.g), c.b);
+    return c * smoothstep(0.4, 0.75, l);
+}
+"""
+
+
+
+def bloom(source, reach):
+    """A round blur of [source] in all colors."""
+    return f"""half4 main(float2 xy) {{
+    float r = {reach} * min(size.x, size.y);
+    half4 sum = {source}.eval(xy);
+    float w = 1.0;
+    for (int i = 0; i < 14; i++) {{
+        float f = sqrt((float(i) + 0.5) / 14.0);
+        float a = float(i) * 2.39996;
+        float k = 1.0 - 0.75 * f * f;
+        sum += half(k) * {source}.eval(xy + float2(cos(a), sin(a)) * f * r);
+        w += k;
+    }}
+    return sum / half(w);
+}}
+"""
+
+
+HITS = HASH + """float hitFor(float seconds) {
+    float x = clamp(beatTime / max(seconds * decay * 2.5, 0.01), 0.0, 1.0);
+    return beatTime < 0.0 ? 0.0 : (1.0 - x) * (1.0 - x);
+}
+float sway(float x, float s) {
+    float i = floor(x);
+    float f = x - i;
+    return mix(h1(mod(i, 991.0) + s), h1(mod(i + 1.0, 991.0) + s), f * f * (3.0 - 2.0 * f)) * 2.0 - 1.0;
+}
+float2 fold(float2 uv) { return 1.0 - abs(1.0 - mod(uv, 2.0)); }
+half4 tap(float2 uv) { return image.eval(fold(uv) * (size - 1.0) + 0.5); }
+half4 main(float2 xy) {
+    float k = floor(kind + 0.5);
+    float g = max(strength, 0.0);
+    float t = max(time, 0.0);
+    float2 box = max(size, float2(1.0));
+    float2 ar = float2(box.x / box.y, 1.0);
+    float zoom = 0.0;
+    float turn = 0.0;
+    float shake = 0.0;
+    float light = 0.0;
+    float split = 0.0;
+    float glitch = 0.0;
+    float rush = 0.0;
+    float wave = 0.0;
+    float leak = 0.0;
+    float tape = 0.0;
+    float film = 0.0;
+    float glow = 0.0;
+    float side = mod(floor(max(beatIndex, 0.0)), 2.0) < 0.5 ? 1.0 : -1.0;
+    if (k < 0.5) zoom = 0.2 * hitFor(0.28);
+    else if (k < 1.5) shake = 0.22 * hitFor(0.35);
+    else if (k < 2.5) light = 0.65 * hitFor(0.22);
+    else if (k < 3.5) light = -0.6 * hitFor(0.26);
+    else if (k < 4.5) split = 0.8 * hitFor(0.26);
+    else if (k < 5.5) glitch = 0.9 * hitFor(0.2);
+    else if (k < 6.5) rush = 0.55 * hitFor(0.24);
+    else if (k < 7.5) { turn = 6.0 * side * hitFor(0.3); zoom = 0.08 * hitFor(0.3); }
+    else if (k < 8.5) wave = 0.45 * hitFor(0.3);
+    else if (k < 9.5) {
+        zoom = (beatTime < 0.145 ? 0.12 * (1.0 - 0.2 * clamp(beatTime / 0.13, 0.0, 1.0)) : 0.28 * pow(1.0 - clamp((beatTime - 0.145) / max(0.8 * decay, 0.01), 0.0, 1.0), 2.0)) * step(0.0, beatTime);
+    }
+    else if (k < 10.5) { zoom = 0.15 * hitFor(0.28); shake = 0.15 * hitFor(0.3); split = 0.6 * hitFor(0.22); }
+    else if (k < 11.5) { light = 0.5 * hitFor(0.22); zoom = 0.1 * hitFor(0.24); }
+    else if (k < 12.5) { zoom = 0.12 * hitFor(0.32); leak = 0.9 * hitFor(0.45); }
+    else if (k < 13.5) { leak = 0.8 * hitFor(0.38); light = 0.35 * hitFor(0.18); }
+    else if (k < 14.5) { tape = 0.55; glitch = 0.6 * hitFor(0.18); }
+    else if (k < 15.5) { film = 0.75; leak = 0.25; }
+    else if (k < 16.5) glow = 0.1 + 1.5 * hitFor(0.4);
+    else { zoom = 0.25 * hitFor(0.36); shake = 0.25 * hitFor(0.38); light = 0.55 * hitFor(0.2); glow = 0.1 + 1.3 * hitFor(0.36); }
+    float jolt = hitFor(0.26);
+    zoom *= g; turn *= g; shake *= g; light *= g; split *= g; glitch *= min(g, 1.6); rush *= g; wave *= g; leak *= g; glow *= g;
+    tape = min(tape * g, 1.6);
+    film = min(film * g, 1.6);
+    float2 p = (xy / box - 0.5) * ar / (1.0 + max(zoom, 0.0));
+    float a = radians(turn);
+    p = float2(cos(a) * p.x - sin(a) * p.y, sin(a) * p.x + cos(a) * p.y);
+    p += float2(sway(t * 16.0, 11.0), sway(t * 16.0 + 0.37, 23.0)) * shake * 0.7 * min(ar.x, 1.0);
+    p.x += wave * 0.06 * sin(6.28318 * (p.y / 0.25 - t * 2.0));
+    float step24 = mod(floor(t * 24.0), 997.0) + 1.0;
+    p += (float2(h1(step24), h1(step24 + 3.0)) - 0.5) * float2(0.004, 0.006) * film;
+    float2 uv = p / ar + 0.5;
+    float drift = split * 0.03 * (1.0 + 0.45 * (h1(mod(floor(t * 15.0), 997.0) + 3.0) * 2.0 - 1.0)) / ar.x;
+    float torn = 0.0;
+    if (glitch > 0.001) {
+        float s = mod(floor(t * 14.0), 997.0) + 1.0;
+        float amt = glitch * (h1(s * 1.31) < 0.3 ? 0.5 : 1.0);
+        float row = floor(uv.y * mix(6.0, 36.0, h1(s + 2.7)));
+        torn = step(1.0 - 0.45 * amt, h2(float2(row, s)));
+        float2 block = floor(uv * float2(6.0, 10.0));
+        float2 moved = h2(block + s * 0.37) > 1.0 - amt * 0.18 ? (float2(h2(block + s + 1.3), h2(block + s + 5.1)) - 0.5) * 0.12 * amt : float2(0.0);
+        uv.x += (h2(float2(row, s + 4.1)) - 0.5) * 0.25 * amt * torn;
+        uv += moved;
+        drift += 0.01 * amt * (0.5 + h1(s + 9.2)) * (1.0 + torn);
+    }
+    float band = 0.0;
+    if (tape > 0.001) {
+        float lines = 0.5 + 0.5 * jolt;
+        float shiver = 0.2 + 0.8 * jolt;
+        band = smoothstep(0.06, 0.0, abs(uv.y - fract(t * 0.11))) * lines;
+        float wob = sin(uv.y * 240.0 + mod(t, 100.0) * 9.0) * 0.0015 + (h2(float2(floor(uv.y * 300.0), step24)) - 0.5) * 0.003;
+        uv.x += (wob * shiver * 2.0 + band * (h2(float2(floor(uv.y * 90.0), step24)) - 0.5) * 0.06) * tape;
+        drift += (0.004 + 0.008 * shiver) * tape;
+    }
+    float spread = rush * 0.45 + zoom * 0.22;
+    half4 c = half4(0.0);
+    float2 off = float2(drift, 0.0);
+    if (spread > 0.004) {
+        float jitter = fract(52.9829189 * fract(dot(xy, float2(0.06711056, 0.00583715))));
+        for (int i = 0; i < 8; i++) {
+            float2 q = 0.5 + (uv - 0.5) * (1.0 + spread * ((float(i) + jitter) / 8.0 - 0.5));
+            float3 w = drift > 0.0002 ? (i < 3 ? float3(1.0, 0.0, 0.0) : (i < 5 ? float3(0.0, 1.0, 0.0) : float3(0.0, 0.0, 1.0))) : float3(1.0);
+            half4 s = tap(q + off * (w.x - w.z) * step(0.0002, drift));
+            c += drift > 0.0002 ? half4(s.rgb * half3(w * float3(0.33333, 0.5, 0.33333)), s.a * 0.125) : s * 0.125;
+        }
+    } else {
+        c = tap(uv);
+        if (drift > 0.0002) {
+            half4 r = tap(uv + off);
+            half4 b = tap(uv - off);
+            c = half4(r.r, c.g, b.b, max(max(r.a, c.a), b.a));
+        }
+    }
+    if (c.a <= 0.0) return half4(0.0);
+    float alpha = float(c.a);
+    float3 col = float3(c.rgb) / alpha;
+    if (glow > 0.001) {
+        float3 halo = float3(broad.eval(fold(uv) * size).rgb) * 0.75 + float3(soft.eval(fold(uv) * size).rgb) * 0.45;
+        col = 1.0 - (1.0 - clamp(col, 0.0, 1.0)) * exp(-halo * glow);
+    }
+    float2 e = xy / box;
+    float grain = h2(floor(xy / max(drawn, 0.05)) * 0.37 + step24) - 0.5;
+    if (tape > 0.001) {
+        float l = dot(col, float3(0.299, 0.587, 0.114));
+        col = mix(col, float3(l), 0.3 * tape);
+        col *= 1.0 - (0.5 + 0.5 * jolt) * tape * 0.14 * step(0.5, fract(e.y * 180.0));
+        col += grain * tape * 0.13 + band * tape * 0.35 * step(0.1, grain);
+        col = mix(col, col * 0.88 + float3(0.06, 0.05, 0.09), 0.4 * tape);
+    }
+    if (film > 0.001) {
+        col *= 1.0 + (h1(step24 + 7.0) - 0.5) * 0.06 * film;
+        col += grain * 0.13 * film;
+        for (int i = 0; i < 2; i++) {
+            float n = float(i);
+            col = mix(col, float3(0.92), step(0.75, h1(step24 * 2.1 + n)) * smoothstep(0.0015, 0.0, abs(e.x - h1(step24 + n * 13.0)) * ar.x) * film * 0.7);
+        }
+        float l = dot(col, float3(0.299, 0.587, 0.114));
+        col = mix(col, mix(col, float3(l * 1.07 + 0.03, l * 0.95 + 0.02, l * 0.78), 0.6) * 0.92 + 0.04, 0.5 * film);
+        col *= 1.0 - film * 0.35 * smoothstep(0.4, 1.0, length((e - 0.5) * ar) / length(ar * 0.5));
+    }
+    if (leak > 0.001) {
+        float slow = mod(t, 600.0) * 1.5;
+        float3 light3 = float3(0.0);
+        for (int i = 0; i < 3; i++) {
+            float n = float(i);
+            float s = slow * (0.35 + n * 0.13) + n * 2.1;
+            float2 m = normalize(float2(cos(s * 0.9 + n) * 0.75 * ar.x, sin(s * 0.7 + n * 1.7) * 0.75) + 0.001) * float2(0.55 * ar.x + 0.15, 0.65);
+            float d = length((e - 0.5) * ar - m) / 0.8;
+            light3 += mix(float3(1.0, 0.35, 0.08), float3(1.0, 0.78, 0.35), fract(n * 0.37 + d * 0.25)) * exp(-d * d * 2.2) * (0.6 + 0.4 * sin(s * 1.3 + n * 4.0));
+        }
+        col = 1.0 - (1.0 - clamp(col, 0.0, 1.0)) * (1.0 - clamp(light3 * leak * 1.3, 0.0, 1.0));
+    }
+    col += light * 0.5;
+    return half4(half3(clamp(col, 0.0, 1.0) * alpha), half(alpha));
 }
 """
