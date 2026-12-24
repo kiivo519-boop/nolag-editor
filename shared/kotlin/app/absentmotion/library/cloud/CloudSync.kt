@@ -95,6 +95,14 @@ object CloudSync {
         if (on) bell.trySend(Unit) else engine?.let { it.flush(); bell.trySend(Unit) }
     }
 
+    /** Before the app closes: the last changes of the projects go out, if there is a connection; the files go on next time. */
+    suspend fun finish(atMostMs: Long = 10_000) {
+        val engine = engine ?: return
+        engine.flush()
+        bell.trySend(Unit)
+        withTimeoutOrNull(atMostMs) { while (engine.owes && view.problem == null) delay(100) }
+    }
+
     fun saved(id: String) { engine?.let { it.touched(id); bell.trySend(Unit) } }
 
     fun opened(id: String, scene: Scene) {

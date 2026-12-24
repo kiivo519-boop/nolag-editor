@@ -101,6 +101,9 @@ class CloudEngine(
     private fun due(touch: Touch): Boolean = now() - touch.last >= SETTLE_MS || now() - touch.first >= AT_MOST_MS
 
     val restless: Boolean get() = touched.isNotEmpty()
+    /** A project has changes that are not sent yet. */
+    val owes: Boolean get() = restless || sending
+    @Volatile private var sending = false
     /** Files are still to be sent. */
     @Volatile var busy = false
         private set
@@ -188,6 +191,7 @@ class CloudEngine(
 
     private suspend fun sendProjects(shelf: Shelf? = null) {
         val ready = touched.filterValues(::due).toMap()
+        if (ready.isNotEmpty()) sending = true
         for ((id, at) in ready) {
             if (projects.exists(id) && id !in state.tracks) state.tracks[id] = Track(UUID.randomUUID().toString().replace("-", ""))
             touched.remove(id, at)
@@ -195,8 +199,9 @@ class CloudEngine(
         for ((id, track) in state.tracks.entries.map { it.key to it.value }) {
             checkStop()
             if (!touched.containsKey(id) && (track.version.isEmpty() || changed(id, track))) mint(id, track)
-            if (!track.sent) send(id, track, shelf)
+            if (!track.sent) { sending = true; send(id, track, shelf) }
         }
+        sending = false
         state.save()
     }
 
