@@ -317,7 +317,7 @@ const std::unordered_map<std::string_view, std::vector<std::string_view>>& ZoomS
         {"absent.timecode", {}}, {"absent.timequant", {}}, {"absent.tint", {}}, {"absent.tunnel", {}}, {"absent.turbulence", {}},
         {"absent.turbulentdisplace", {}}, {"absent.twirl", {}}, {"absent.unsharpmask", {}}, {"absent.vignette", {}}, {"absent.voronoicells", {}},
         {"absent.vortexblur", {}}, {"absent.warmglow", {"blur"}}, {"absent.warpblur", {}}, {"absent.wavewarp", {}}, {"absent.wipe", {}},
-        {"absent.blobtrack", {"width", "textSize"}}, {"absent.breakcore", {}}, {"absent.deepglow", {"blur"}}, {"absent.fireaura", {}},
+        {"absent.breakcore", {}}, {"absent.deepglow", {"blur"}}, {"absent.fireaura", {}},
         {"absent.liveoutline", {"width"}}, {"absent.neonaura", {"width"}}, {"absent.schizomax", {}}, {"absent.strobe", {}},
     };
     return kSafe;
@@ -325,7 +325,7 @@ const std::unordered_map<std::string_view, std::vector<std::string_view>>& ZoomS
 
 /** These are drawn smaller in a small preview, but not larger when a layer is shown larger than it is. */
 bool ShrinkOnly(std::string_view id) {
-    static const std::array<std::string_view, 8> kIds = {"absent.blobtrack", "absent.breakcore", "absent.deepglow", "absent.fireaura",
+    static const std::array<std::string_view, 7> kIds = {"absent.breakcore", "absent.deepglow", "absent.fireaura",
                                                          "absent.liveoutline", "absent.neonaura", "absent.schizomax", "absent.strobe"};
     return std::find(kIds.begin(), kIds.end(), id) != kIds.end();
 }
