@@ -179,6 +179,12 @@ half4 main(float2 xy) {
 
 float Value(const LayerEffect& e, const std::map<std::string, Anim>* defaults, const std::string& name, int i, float t, float fallback);
 
+/** How far from a pixel Deep Glow reads its inputs: Standard only right there, Classic in a disc around it. */
+float DeepGlowSampling(const LayerEffect& e, const std::map<std::string, Anim>* defaults, float t) {
+    if (Value(e, defaults, "style", 0, t, 0) > 0.5f) return 0;
+    return 2.5f * std::max(Value(e, defaults, "blur", 0, t, 0), 0.0f) + 2.0f;
+}
+
 bool TightEffectReachAt(const LayerEffect& e, const std::map<std::string, Anim>* defaults, float t, const SkRect& area, const Scene& scene, float* reachOut, bool sampling) {
     if (e.id == "absent.exposure" || e.id == "absent.colorize" || e.id == "absent.highlightshadow" || e.id == "absent.brightnesscontrast" ||
         e.id == "absent.huesaturation" || e.id == "absent.saturationvibrance" || e.id == "absent.temperature" || e.id == "absent.coloradjust" ||
@@ -241,6 +247,12 @@ bool TightEffectReachAt(const LayerEffect& e, const std::map<std::string, Anim>*
     if (e.id == "absent.gaussianblur") {
         const float sigma = std::max(Value(e, defaults, "strength", 0, t, 0.15f) * Value(e, defaults, "scale", 0, t, 196.0f), 0.0f) / 3.0f;
         *reachOut = 3.5f * sigma + 4.0f;
+        return true;
+    }
+    if (e.id == "absent.deepglow") {
+        const float blur = std::max(Value(e, defaults, "blur", 0, t, 0), 0.0f);
+        const bool standard = Value(e, defaults, "style", 0, t, 0) > 0.5f;
+        *reachOut = (standard ? 3.5f * blur : 3.5f * blur / 3 + DeepGlowSampling(e, defaults, t)) + 24.0f;
         return true;
     }
     if (e.id == "absent.volumetricclouds" || e.id == "absent.pixelsort") {
@@ -2721,7 +2733,9 @@ sk_sp<SkImageFilter> EffectRuntime::chain(const Scene& scene, const Layer& layer
                 inputs.push_back(reach ? reach : BlankFilter());
             }
             const float stepRadius = stepRadii && k < stepRadii->size() ? (*stepRadii)[k] : reach;
-            const float radius = d->pointwise ? 0.0f : (int)k <= lastWrap ? wrapReach : stepRadius;
+            float radius = d->pointwise ? 0.0f : (int)k <= lastWrap ? wrapReach : stepRadius;
+            // Without this every input of the glow is made for the whole project around each pixel, many times the picture itself.
+            if (e.id == "absent.deepglow") radius = std::min(radius, DeepGlowSampling(e, defaults, t) * tZoom);
             f = inputs.size() == 1 ? SkImageFilters::RuntimeShader(b, radius, "image", inputs[0])
                                    : SkImageFilters::RuntimeShader(b, radius, names.data(), inputs.data(), (int)inputs.size());
             if (backdropTiles && f) {
