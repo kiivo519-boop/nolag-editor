@@ -319,13 +319,14 @@ const std::unordered_map<std::string_view, std::vector<std::string_view>>& ZoomS
         {"absent.vortexblur", {}}, {"absent.warmglow", {"blur"}}, {"absent.warpblur", {}}, {"absent.wavewarp", {}}, {"absent.wipe", {}},
         {"absent.breakcore", {}}, {"absent.deepglow", {"blur"}}, {"absent.fireaura", {}},
         {"absent.liveoutline", {"width"}}, {"absent.neonaura", {"width"}}, {"absent.schizomax", {}}, {"absent.strobe", {}},
+        {"absent.blobtrack", {"width", "textSize"}},
     };
     return kSafe;
 }
 
 /** These are drawn smaller in a small preview, but not larger when a layer is shown larger than it is. */
 bool ShrinkOnly(std::string_view id) {
-    static const std::array<std::string_view, 7> kIds = {"absent.breakcore", "absent.deepglow", "absent.fireaura",
+    static const std::array<std::string_view, 8> kIds = {"absent.blobtrack", "absent.breakcore", "absent.deepglow", "absent.fireaura",
                                                          "absent.liveoutline", "absent.neonaura", "absent.schizomax", "absent.strobe"};
     return std::find(kIds.begin(), kIds.end(), id) != kIds.end();
 }
@@ -2289,7 +2290,7 @@ sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffec
     const SkSamplingOptions linear(SkFilterMode::kLinear);
     const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };
     const auto run = [&](const sk_sp<SkRuntimeEffect>& shader, const sk_sp<SkImageFilter>& input, const std::map<std::string, sk_sp<SkImageFilter>>& buffers,
-                         int down) {
+                         float down) {
         const float s = 1.0f / down;
         const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };
         SkRuntimeShaderBuilder b(shader);
@@ -2315,12 +2316,17 @@ sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffec
                                                   : SkImageFilters::RuntimeShader(b, radius * s, names.data(), inputs.data(), (int)inputs.size());
         return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(down, down), linear, std::move(out)) : out;
     };
+    // Spots are looked for in as many pixels as in the full size, or a small preview would mark others than the export.
+    const auto fineness = [&](const Pass& p) {
+        const bool search = tZoom < 1 && e.id == "absent.blobtrack" && p.target != "near";
+        return search ? std::max(p.downsample * tZoom, 1.0f) : (float)p.downsample;
+    };
     const int rounds = d.repeat.empty() ? 1 : std::clamp((int)std::lround(Value(e, &d.defaults, d.repeat, 0, t, 1)), 1, 10);
     for (int round = 0; round < rounds; round++) {
         std::map<std::string, sk_sp<SkImageFilter>> buffers;
         for (const Pass& p : d.passes) {
             sk_sp<SkImageFilter> out = BlankFilter();
-            if (on(p.when, p.above) && p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample));
+            if (on(p.when, p.above) && p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, fineness(p)));
             else if (on(p.when, p.above)) {
                 char* end = nullptr;
                 const float fixed = std::strtof(p.blur.c_str(), &end);
@@ -2539,6 +2545,7 @@ sk_sp<SkImageFilter> EffectRuntime::chain(const Scene& scene, const Layer& layer
                     else if (automatic && sv == "screen") put({-area.left() * s, -area.top() * s, sceneW * s, sceneH * s});
                     else if (automatic && sv == "beat") put({particles::Envelope(beatNow().since, Value(e, defaults, "decay", 0, t, 0.4f))});
                     else if (automatic && sv == "beatTime") put({(float)beatNow().since});
+                    else if (automatic && sv == "drawn") put({tZoom});
                     else if (automatic && sv == "beatIndex") put({(float)beatNow().index});
                     else {
                         if (!(defaults && !defaults->empty())) uniformName.assign(sv.data(), sv.size());

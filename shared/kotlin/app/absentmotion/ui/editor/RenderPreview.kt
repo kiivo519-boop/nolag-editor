@@ -236,11 +236,22 @@ private fun PlaybackWatch(state: EditorState) {
         var last: FpsMeter.Reading? = null
         val bySecond = ArrayList<Int>()
         var reads = 0
+        var liveSeconds = 0.0
+        var liveFrames = 0L
+        var lastLive = shown.live
+        var lastCached = shown.cached
+        var lastAt = started
         try {
             while (true) {
                 delay(250)
                 val reading = meter.read(state.frame, shown.count(), System.nanoTime())
                 last = reading
+                val now = System.nanoTime()
+                // The rate without prepared frames, also when some were shown in the same play.
+                if (shown.cached == lastCached) { liveSeconds += (now - lastAt) / 1e9; liveFrames += shown.live - lastLive }
+                lastLive = shown.live
+                lastCached = shown.cached
+                lastAt = now
                 if (++reads % 4 == 0 && bySecond.size < 8) bySecond += reading.fps
                 slowest = maxOf(slowest, state.engine.lastRenderMs)
                 if (System.nanoTime() - started > 1_000_000_000L) { lowest = minOf(lowest, reading.fps); highest = maxOf(highest, reading.fps) }
@@ -250,7 +261,7 @@ private fun PlaybackWatch(state: EditorState) {
             val seconds = (System.nanoTime() - started) / 1e9
             last?.let { reading ->
                 val total = shown.live + shown.cached
-                if (shown.cached == 0L && shown.live >= 20 && seconds >= 1) PreviewCache.notePace(state.scene.fps, shown.live / seconds)
+                if (liveSeconds >= 1) PreviewCache.notePace(state.scene.fps, liveFrames / liveSeconds)
                 WorkLog.add("played %.1f s at frame %d: %.1f of %d FPS, from %s to %d, by second %s, moved after %.0f ms, dropped %d, prepared %d (%.1f ms to unpack), drawn now %d, slowest %.0f ms, quality %s, copies %s; %s".format(java.util.Locale.ROOT,
                     seconds, state.frame, total / seconds, reading.projectFps, if (lowest == Int.MAX_VALUE) "?" else "$lowest", highest, bySecond.joinToString(" ").ifEmpty { "?" }, waitedMs, reading.dropped, shown.cached, PreviewCache.player?.takeUnpackMs() ?: 0.0, shown.live, slowest,
                     state.settings.previewQuality.name, if (state.settings.useProxies) "on" else "off", projectSummary(state.scene).replace('\n', ' ')))

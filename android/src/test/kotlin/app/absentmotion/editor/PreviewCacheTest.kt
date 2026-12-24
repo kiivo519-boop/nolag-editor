@@ -40,12 +40,15 @@ class PreviewCacheTest {
         assertEquals((0..299).toSet(), kept)
     }
 
-    @Test fun everyThirdFrameComesFirstOnlyWhereDrawingIsSlowerThanThat() {
+    @Test fun everyThirdFrameComesFirstOnlyWhereDrawingIsFarSlower() {
         // A Galaxy A16 with Deep Glow and Auto-Shake at 60 frames a second: live drawing is twice as smooth.
         assertEquals(false, standInsHelp(60, 41.6, null))
         assertEquals(false, standInsHelp(60, null, 11.0))
-        assertEquals(true, standInsHelp(60, 12.0, null))
-        assertEquals(true, standInsHelp(60, null, 80.0))
+        // With ten more effects it draws 14 to 22 live: a third of 60 looks no better, and in order each stretch plays at 60.
+        assertEquals(false, standInsHelp(60, 14.0, null))
+        assertEquals(false, standInsHelp(60, null, 75.0))
+        assertEquals(true, standInsHelp(60, 6.0, null))
+        assertEquals(true, standInsHelp(60, null, 200.0))
         assertEquals(false, standInsHelp(30, null, 60.0))
         assertEquals(false, standInsHelp(30, null, null))
     }

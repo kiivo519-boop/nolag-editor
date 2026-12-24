@@ -16,6 +16,7 @@ DEVICE_DIR = "/data/data/%s/files/bench" % PKG
 STACKS = {
     "clean": [],
     "user": ["deepglow", "autoshake"],
+    "many": ["deepglow", "autoshake", "ascii", "blobtrack", "blobtrack", "liveoutline", "fireaura"],
     "heavy": ["autoshake", "glow", "directionalblur", "chromaticzoomblur", "turbulentdisplace", "rgbsplit"],
 }
 

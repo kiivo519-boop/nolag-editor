@@ -153,11 +153,11 @@ EFFECTS = [
              switch("only", "Only The Marks", "Только метки", "Лише мітки", False),
              choice("sync", "Appear", "Появление", "Поява", 0, [("Always", "Всегда", "Завжди"), ("On Beat", "На бит", "На біт")]),
              *beat({"sync": [1]})],
-         passes=[("small", S.TRACK_SMALL, 8), ("peak", S.TRACK_PEAK, 8), ("spot", S.TRACK_SPOT, 8)],
+         passes=[("small", S.TRACK_SMALL, 8), ("peak", S.TRACK_PEAK, 8), ("spot", S.TRACK_SPOT, 8), ("near", S.TRACK_NEAR, 8)],
          sksl=S.TRACK, moving=True),
 ]
 
-INPUTS = ["time", "cycles", "beat", "beatTime", "beatIndex"]
+INPUTS = ["time", "cycles", "beat", "beatTime", "beatIndex", "drawn"]
 KIND = {"float": "uniform float {};", "choice": "uniform float {};", "switch": "uniform float {};", "color": "layout(color) uniform half4 {};"}
 
 
