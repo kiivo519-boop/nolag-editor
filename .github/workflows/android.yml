@@ -89,4 +89,4 @@ jobs:
         if: github.event_name == 'push' || inputs.release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "android-${GITHUB_RUN_NUMBER}" dist/*.apk --prerelease --target "$GITHUB_SHA" --title "Android test ${GITHUB_RUN_NUMBER}" --notes "$(git log -1 --format=%s)"
+        run: gh release create "android-${GITHUB_RUN_NUMBER}" dist/*.apk --prerelease --title "Android test ${GITHUB_RUN_NUMBER}" --notes "Commit ${GITHUB_SHA}"

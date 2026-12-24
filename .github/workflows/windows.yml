@@ -59,4 +59,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $files = Get-ChildItem pc/build/compose/binaries/main/windows -Filter *setup.exe | ForEach-Object FullName
-          gh release create "windows-$env:GITHUB_RUN_NUMBER" $files --prerelease --target "$env:GITHUB_SHA" --title "Windows test $env:GITHUB_RUN_NUMBER" --notes "Test build"
+          gh release create "windows-$env:GITHUB_RUN_NUMBER" $files --prerelease --title "Windows test $env:GITHUB_RUN_NUMBER" --notes "Commit $env:GITHUB_SHA"
