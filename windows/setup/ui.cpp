@@ -321,14 +321,9 @@ private:
         if (SUCCEEDED(factory_->CreatePathGeometry(&arcs_))) {
             ID2D1GeometrySink* sink = nullptr;
             if (SUCCEEDED(arcs_->Open(&sink))) {
-                auto arc = [&](float x1, float y1, float x2, float y2) {
-                    sink->BeginFigure(D2D1::Point2F(x1, y1), D2D1_FIGURE_BEGIN_HOLLOW);
-                    sink->AddArc(D2D1::ArcSegment(D2D1::Point2F(x2, y2), D2D1::SizeF(24.f, 24.f), 0.f, D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
-                    sink->EndFigure(D2D1_FIGURE_END_OPEN);
-                };
-                arc(31.447f, 45.792f, 74.785f, 42.f);
-                arc(44.238f, 75.925f, 30.131f, 56.509f);
-                arc(64.521f, 75.571f, 54.838f, 77.985f);
+                sink->BeginFigure(D2D1::Point2F(36.f, 70.f), D2D1_FIGURE_BEGIN_HOLLOW);
+                sink->AddBezier(D2D1::BezierSegment(D2D1::Point2F(57.f, 70.f), D2D1::Point2F(51.f, 38.f), D2D1::Point2F(72.f, 38.f)));
+                sink->EndFigure(D2D1_FIGURE_END_OPEN);
                 sink->Close();
                 sink->Release();
             }
@@ -351,12 +346,12 @@ private:
             target_->CreateGradientStopCollection(list.begin(), (UINT32)list.size(), &c);
             return c;
         };
-        ID2D1GradientStopCollection* g = stops({{0.f, Color(0xFF5A36, 0.26f)}, {1.f, Color(0xFF5A36, 0.f)}});
+        ID2D1GradientStopCollection* g = stops({{0.f, Color(0x5A4FE0, 0.26f)}, {1.f, Color(0x5A4FE0, 0.f)}});
         if (g) {
             target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(90.f, 50.f), D2D1::Point2F(0, 0), 360.f, 260.f), g, &glow_);
             g->Release();
         }
-        g = stops({{0.f, Color(0xFF9452)}, {1.f, Color(0xFF5A36)}});
+        g = stops({{0.f, Color(0x9A8CFF)}, {1.f, Color(0x5A4FE0)}});
         if (g) {
             target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(kPad, 0), D2D1::Point2F(kWidth - kPad, 0)), g, &fill_);
             g->Release();
@@ -432,22 +427,22 @@ private:
 
     void Logo(float x, float y, float size) {
         float k = size / 108.f;
-        brush_->SetColor(Color(0xFF5A36));
+        brush_->SetColor(Color(0x5A4FE0));
         target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + size, y + size), 23.76f * k, 23.76f * k), brush_);
         D2D1::Matrix3x2F base = D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation(x, y);
         target_->SetTransform(D2D1::Matrix3x2F::Rotation((float)spin_, D2D1::Point2F(54.f, 54.f)) * base);
-        brush_->SetColor(Color(0xFFFFFF));
-        if (arcs_) target_->DrawGeometry(arcs_, brush_, 7.f, round_);
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(72.912f, 68.776f), 3.5f, 3.5f), brush_);
-        target_->SetTransform(base);
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(54.f, 54.f), 7.f, 7.f), brush_);
+        brush_->SetColor(Color(0xFFF6E5));
+        if (arcs_) target_->DrawGeometry(arcs_, brush_, 10.f, round_);
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(36.f, 70.f), 7.f, 7.f), brush_);
+        brush_->SetColor(Color(0xFFC2A1));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(72.f, 38.f), 9.5f, 9.5f), brush_);
         target_->SetTransform(D2D1::Matrix3x2F::Identity());
     }
 
     void Button(const D2D1_RECT_F& r, const std::wstring& label, bool primary, int id, bool off = false) {
         bool hot = hover_ == id && !off;
         bool down = pressed_ == id && hot;
-        uint32_t fill = primary ? (down ? 0xE64A2A : (hot ? 0xFF6D4C : 0xFF5A36)) : (down ? 0x23262D : (hot ? 0x343842 : 0x2A2D35));
+        uint32_t fill = primary ? (down ? 0x4A40C4 : (hot ? 0x7167F0 : 0x5A4FE0)) : (down ? 0x23262D : (hot ? 0x343842 : 0x2A2D35));
         brush_->SetColor(Color(fill, off ? 0.4f : 1.f));
         target_->FillRoundedRectangle(D2D1::RoundedRect(r, 8.f, 8.f), brush_);
         Text(label, buttonFont_, r, primary ? 0xFFFFFF : 0xE6E8EC, off ? 0.45f : 1.f);
@@ -479,7 +474,7 @@ private:
             target_->FillRoundedRectangle(D2D1::RoundedRect(M(kPad, 262.f, kPad + used, 268.f), 3.f, 3.f), brush_);
         }
         if (need > 0.f) {
-            brush_->SetColor(Color(0xFF5A36));
+            brush_->SetColor(Color(0x5A4FE0));
             target_->FillRectangle(M(kPad + used, 262.f, kPad + used + need, 268.f), brush_);
         }
     }

@@ -47,6 +47,8 @@ jobs:
         with:
           path: ${{ runner.temp }}\amw\ffamp-libraries
           key: ${{ steps.ffamp.outputs.cache-primary-key }}
+      - name: Put in the app's own name and logo
+        run: python tools/brand.py
       - name: Build the app folder
         run: ./windows/ci_build.ps1 -Step app -Work "$env:RUNNER_TEMP\amw"
       - name: Build the setup file

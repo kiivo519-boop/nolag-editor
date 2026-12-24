@@ -63,7 +63,7 @@ import app.absentmotion.ui.HoldName
 
 internal const val HOME_PAGE ="https://github.com/Comett1225/AbsentMotion"
 internal val UPDATE_HOME = if (app.absentmotion.BuildConfig.TESTER) "$HOME_PAGE-Testing" else HOME_PAGE
-internal const val WEBSITE = "https://absentmotion.com/"
+internal const val BASED_ON = "Based on AbsentMotion by the AbsentMotion authors"
 
 internal const val LICENCES_ASSET = "licenses.txt"
 
@@ -125,8 +125,10 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
                 Body(it)
             }
             Spacer(Modifier.height(20.dp))
-            DiscordButton()
-            Spacer(Modifier.height(12.dp))
+            if (!app.absentmotion.Fork.ON) {
+                DiscordButton()
+                Spacer(Modifier.height(12.dp))
+            }
             Row(
                 Modifier.fillMaxWidth().height(44.dp).clip(RowShape).background(Am.Card).clickable(onClick = onLicences).padding(start = 15.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -135,9 +137,7 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
                 Icon(HomeIcons.ChevronRight, null, Modifier.size(24.dp), tint = Am.HomeMid)
             }
             Spacer(Modifier.height(24.dp))
-            Link(stringResource(R.string.project_home_page), HOME_PAGE)
-            Spacer(Modifier.height(16.dp))
-            Link(stringResource(R.string.about_website), WEBSITE)
+            Link(BASED_ON, HOME_PAGE)
             Spacer(Modifier.height(24.dp))
         }
         }

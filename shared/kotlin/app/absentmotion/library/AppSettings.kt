@@ -481,7 +481,7 @@ class AppSettings(private val context: Context) {
 
     val checkUpdates: Boolean get() = checkUpdatesState
     val updatesAsked: Boolean get() = updatesAskedState
-    val autoUpdateCheck: Boolean get() = updatesAskedState && checkUpdatesState
+    val autoUpdateCheck: Boolean get() = !app.absentmotion.Fork.ON && updatesAskedState && checkUpdatesState
 
     fun chooseUpdates(on: Boolean) {
         checkUpdatesState = on

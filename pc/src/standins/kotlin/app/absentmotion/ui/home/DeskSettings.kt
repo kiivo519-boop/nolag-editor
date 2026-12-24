@@ -122,9 +122,11 @@ internal fun DeskSettings(settings: AppSettings, initial: SettingsPage, onClose:
                 }
                 Spacer(Modifier.height(16.dp))
                 val found = rememberReportLinks()
+                if (!app.absentmotion.Fork.ON) {
                 SideLink(stringResource(R.string.settings_report_issue)) { runCatching { links.openUri(found.form) } }
                 SideLink(stringResource(R.string.settings_suggest_feature)) { runCatching { links.openUri(found.feature) } }
                 SideLink(stringResource(R.string.join_discord)) { runCatching { links.openUri(found.discord) } }
+                }
                 val version = appVersion().trim()
                 if (version.isNotEmpty()) Text("V $version", Modifier.padding(start = 10.dp, top = 6.dp), color = Am.HomeDim, fontSize = 12.sp)
             }

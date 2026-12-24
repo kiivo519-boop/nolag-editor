@@ -270,7 +270,7 @@ private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CardButton(stringResource(R.string.update_check_now), Modifier.weight(1f), primary = true, busy = Updates.checking) { Updates.check(context, settings, manual = true) }
+            if (!app.absentmotion.Fork.ON) CardButton(stringResource(R.string.update_check_now), Modifier.weight(1f), primary = true, busy = Updates.checking) { Updates.check(context, settings, manual = true) }
             if (notes) CardButton(stringResource(R.string.settings_whats_new), Modifier.weight(1f), primary = false, onClick = onWhatsNew)
         }
     }
@@ -332,7 +332,7 @@ private fun SupportCard(onCrashLogs: () -> Unit, onAbout: () -> Unit) {
         Triple("bulb", R.string.settings_suggest_feature, Color(0xFFE0A100)) to { runCatching { links.openUri(found.feature) }; Unit },
         Triple("chat", R.string.join_discord, Color(0xFF5865F2)) to { runCatching { links.openUri(found.discord) }; Unit },
         Triple("alert", R.string.crash_logs, Color(0xFF8A8F98)) to onCrashLogs,
-    )
+    ).drop(if (app.absentmotion.Fork.ON) 3 else 0)
     SettingsBubble {
         rows.forEachIndexed { i, (row, action) ->
             val (name, label, tint) = row

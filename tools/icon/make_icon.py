@@ -1,46 +1,22 @@
 #!/usr/bin/env python3
 import math, os, sys
 
-BG = "#FF5A36"
-FG = "#FFFFFF"
-C = 54.0
-R = 24.0
-SW = 7.0
-HEAD = -30.0
-DASHES = [130.0, 60.0, 24.0, 0.0]
-GAP = 26.0
-CORE = 7.0
+BG = "#5A4FE0"
+FG = "#FFF6E5"
+TIP = "#FFC2A1"
+START, C1, C2, END = (36.0, 70.0), (57.0, 70.0), (51.0, 38.0), (72.0, 38.0)
+SW = 10.0
+DOT = 7.0
+HEAD = 9.5
 RADIUS = 0.22
 SUPER = 8
-
-def polar(a, r=R):
-    return C + r * math.cos(math.radians(a)), C + r * math.sin(math.radians(a))
-
-def dashes():
-    out, end = [], HEAD
-    for length in DASHES:
-        out.append((end - length, end))
-        end = end - length - GAP
-    return out
 
 def f(v):
     return ("%.3f" % v).rstrip("0").rstrip(".")
 
-def arc_path(a0, a1):
-    (x0, y0), (x1, y1) = polar(a0), polar(a1)
-    large = 1 if (a1 - a0) > 180 else 0
-    return "M%s,%s A%s,%s 0 %d 1 %s,%s" % (f(x0), f(y0), f(R), f(R), large, f(x1), f(y1))
-
 def shapes():
-    items = []
-    for a0, a1 in dashes():
-        if a1 - a0 < 0.01:
-            x, y = polar(a0)
-            items.append(("dot", x, y, SW / 2))
-        else:
-            items.append(("arc", arc_path(a0, a1)))
-    items.append(("dot", C, C, CORE))
-    return items
+    curve = "M%s,%s C%s,%s %s,%s %s,%s" % tuple(f(v) for p in (START, C1, C2, END) for v in p)
+    return [("curve", curve), ("dot", *START, DOT, FG), ("dot", *END, HEAD, TIP)]
 
 def circle_path(cx, cy, r):
     return "M%s,%s a%s,%s 0 1 0 %s,0 a%s,%s 0 1 0 %s,0 z" % (f(cx - r), f(cy), f(r), f(r), f(2 * r), f(r), f(r), f(-2 * r))
@@ -48,10 +24,10 @@ def circle_path(cx, cy, r):
 def svg_marks():
     out = []
     for it in shapes():
-        if it[0] == "arc":
+        if it[0] == "curve":
             out.append('<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linecap="round"/>' % (it[1], FG, f(SW)))
         else:
-            out.append('<circle cx="%s" cy="%s" r="%s" fill="%s"/>' % (f(it[1]), f(it[2]), f(it[3]), FG))
+            out.append('<circle cx="%s" cy="%s" r="%s" fill="%s"/>' % (f(it[1]), f(it[2]), f(it[3]), it[4]))
     return "\n  ".join(out)
 
 def write_svg(path):
@@ -66,11 +42,11 @@ def write_android(root):
              '    android:width="108dp" android:height="108dp"',
              '    android:viewportWidth="108" android:viewportHeight="108">']
     for it in shapes():
-        if it[0] == "arc":
+        if it[0] == "curve":
             lines.append('    <path android:pathData="%s" android:strokeColor="%s" android:strokeWidth="%s" android:strokeLineCap="round" />'
                          % (it[1], "#FF" + FG[1:], f(SW)))
         else:
-            lines.append('    <path android:fillColor="%s" android:pathData="%s" />' % ("#FF" + FG[1:], circle_path(it[1], it[2], it[3])))
+            lines.append('    <path android:fillColor="%s" android:pathData="%s" />' % ("#FF" + it[4][1:], circle_path(it[1], it[2], it[3])))
     lines.append('</vector>')
     with open(os.path.join(d, "ic_launcher_foreground.xml"), "w") as fh:
         fh.write("\n".join(lines) + "\n")
@@ -95,16 +71,15 @@ def raster(size, rounded=True):
         d.rounded_rectangle((0, 0, n - 1, n - 1), radius=RADIUS * n, fill=rgba(BG))
     else:
         d.rectangle((0, 0, n - 1, n - 1), fill=rgba(BG))
-    white = rgba(FG)
-    def disc(x, y, r):
-        d.ellipse(((x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k), fill=white)
-    for a0, a1 in dashes():
-        if a1 - a0 >= 0.01:
-            outer = (R + SW / 2) * k
-            d.arc((C * k - outer, C * k - outer, C * k + outer, C * k + outer), a0, a1, fill=white, width=round(SW * k))
-            disc(*polar(a1), SW / 2)
-        disc(*polar(a0), SW / 2)
-    disc(C, C, CORE)
+    def disc(x, y, r, color):
+        d.ellipse(((x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k), fill=rgba(color))
+    for i in range(401):
+        t = i / 400
+        u = 1 - t
+        x, y = (u ** 3 * START[j] + 3 * u * u * t * C1[j] + 3 * u * t * t * C2[j] + t ** 3 * END[j] for j in (0, 1))
+        disc(x, y, SW / 2, FG)
+    disc(*START, DOT, FG)
+    disc(*END, HEAD, TIP)
     return im.convert("RGBa").resize((size, size), Image.BOX).convert("RGBA")
 
 def png_bytes(im):

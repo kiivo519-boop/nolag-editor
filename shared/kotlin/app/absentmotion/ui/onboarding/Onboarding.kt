@@ -293,7 +293,7 @@ private fun CheckStep(settings: AppSettings, engine: () -> EngineThread, onDone:
     }
     val actions: @Composable () -> Unit = {
         Footer {
-            UpdateChoice(settings)
+            if (!app.absentmotion.Fork.ON) UpdateChoice(settings)
             Spacer(Modifier.height(10.dp))
             val runLabel = stringResource(if (running) R.string.onboarding_check_running else R.string.onboarding_check_run)
             val skipLabel = stringResource(R.string.action_skip)

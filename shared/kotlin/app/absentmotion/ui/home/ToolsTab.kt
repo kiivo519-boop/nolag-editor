@@ -418,6 +418,7 @@ private fun ToolCard(
 
 @Composable
 private fun ToolsFooter() {
+    if (app.absentmotion.Fork.ON) return
     val links = LocalUriHandler.current
     val found = rememberReportLinks()
     val github = stringResource(R.string.tools_github)

@@ -94,6 +94,7 @@ internal object Updates {
     }
 
     fun check(context: Context, settings: AppSettings, manual: Boolean) {
+        if (app.absentmotion.Fork.ON) return
         if (manual && Updater.reveal()) return
         if (manual && checking) return
         if (manual) checking = true

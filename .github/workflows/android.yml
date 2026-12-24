@@ -62,6 +62,8 @@ jobs:
         with:
           path: third_party/skia
           key: ${{ steps.skia.outputs.cache-primary-key }}
+      - name: Put in the app's own name and logo
+        run: python3 tools/brand.py
       - uses: gradle/actions/setup-gradle@v4
       - uses: actions/cache@v4
         with:

@@ -98,7 +98,7 @@ private fun AboutBody(onLicences: () -> Unit, onWhatsNew: () -> Unit) {
         AboutText(stringResource(R.string.about_compatibility_note))
         compatibleNote()?.let { AboutText(it) }
         Spacer(Modifier.height(4.dp))
-        DiscordButton(Modifier.widthIn(max = 420.dp))
+        if (!app.absentmotion.Fork.ON) DiscordButton(Modifier.widthIn(max = 420.dp))
         Row(
             Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).background(Am.HomePanel).deskPress(10.dp).clickable(onClick = onLicences).padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -107,8 +107,7 @@ private fun AboutBody(onLicences: () -> Unit, onWhatsNew: () -> Unit) {
             Icon(HomeIcons.ChevronRight, null, Modifier.size(24.dp), tint = Am.HomeMid)
         }
         Spacer(Modifier.height(4.dp))
-        AboutLink(stringResource(R.string.project_home_page), HOME_PAGE) { runCatching { links.openUri(it) } }
-        AboutLink(stringResource(R.string.about_website), WEBSITE) { runCatching { links.openUri(it) } }
+        AboutLink(BASED_ON, HOME_PAGE) { runCatching { links.openUri(it) } }
     }
 }
 

@@ -77,12 +77,16 @@ fun DeskOnboarding(settings: AppSettings, first: FirstRun, onDone: () -> Unit) {
                         DeskButton(stringResource(R.string.action_continue), {
                             settings.onboarding = ONBOARDING_LANGUAGE_CHOSEN
                             applyLanguage(context, chosen)
-                            step = if (settings.lookChosen) OnboardingStep.Check else OnboardingStep.Look
+                            step = if (settings.lookChosen && !app.absentmotion.Fork.ON) OnboardingStep.Check else OnboardingStep.Look
                         }, primary = true, minWidth = 140.dp, height = 40.dp)
                     }
                 }
                 OnboardingStep.Look -> LookStep(settings) {
-                    if (settings.onboarding >= ONBOARDING_DONE) onDone() else step = OnboardingStep.Check
+                    if (settings.onboarding >= ONBOARDING_DONE) onDone()
+                    else if (app.absentmotion.Fork.ON) {
+                        settings.onboarding = ONBOARDING_DONE
+                        onDone()
+                    } else step = OnboardingStep.Check
                 }
                 OnboardingStep.Check -> {
                     var updates by remember { mutableStateOf(settings.checkUpdates) }
