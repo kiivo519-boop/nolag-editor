@@ -51,6 +51,7 @@ class EffectPackTest {
                 listOf("toLayer", "fromLayer", "orient").filter { it in uniforms }.associateWith { "float3x3" to false } +
                 listOf("palette", "thresholds", "glyphs").filter { it in uniforms }.associateWith { "shader" to false } +
                 effect.images.keys.associateWith { "shader" to false } +
+                effect.passes.map { it.target }.filter { it in uniforms }.associateWith { "shader" to false } +
                 listOf("glyphCount", "glyphColumns").filter { it in uniforms }.associateWith { "float" to false } +
                 (if ("glyphCell" in uniforms) mapOf("glyphCell" to ("float2" to false)) else emptyMap()) +
                 listOf("paletteSize", "paletteSpread").filter { it in uniforms }.associateWith { "float" to false } +
@@ -220,13 +221,18 @@ class EffectPackTest {
     }
 
     @Test fun beatEffectsReadTheBeatAndExplainMarkBeats() {
+        val own = setOf("schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack")
         val beat = catalog.definitions.filter { it.key.startsWith("beat") }
         assertTrue(beat.size in 6..10)
+        for (effect in catalog.definitions.filter { it.key in own }) {
+            assertTrue(effect.key, "Mark Beats" in effect.description && app.absentmotion.editor.readsBeats(effect.id))
+            assertTrue(effect.key, effect.params.map { it.id }.containsAll(listOf("decay", "beats", "offset", "bpm")))
+        }
         for (effect in beat) {
             assertTrue(effect.key, effect.key.startsWith("beat") && Regex("""uniform\s+float\s+beat\s*;""").containsMatchIn(effect.sksl ?: ""))
             assertEquals(effect.key, listOf("strength", "decay", "beats", "offset", "bpm"), effect.params.map { it.id }.filter { it in setOf("strength", "decay", "beats", "offset", "bpm") })
             assertTrue(effect.key, "Mark Beats" in effect.description)
         }
-        assertTrue(catalog.definitions.filter { it !in beat }.none { Regex("""uniform\s+float\s+beat(Time|Index)?\s*;""").containsMatchIn(it.sksl ?: "") })
+        assertTrue(catalog.definitions.filter { it !in beat && it.key !in own }.none { Regex("""uniform\s+float\s+beat(Time|Index)?\s*;""").containsMatchIn(it.sksl ?: "") })
     }
 }

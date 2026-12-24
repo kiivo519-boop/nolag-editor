@@ -1,0 +1,175 @@
+{
+ "id": "liveoutline",
+ "name": "Live Outline",
+ "category": "drawing",
+ "since": "5.8.0",
+ "description": "A moving outline around the layer in seven styles: solid, rainbow, neon, fire, double, running dashes and glitch. Uses the marks made with Mark Beats on the music clip; without them it follows the BPM setting.",
+ "params": [
+  {
+   "id": "style",
+   "label": "Style",
+   "type": "choice",
+   "default": 1,
+   "options": [
+    "Solid",
+    "Rainbow",
+    "Neon",
+    "Fire",
+    "Double",
+    "Dashes",
+    "Glitch"
+   ]
+  },
+  {
+   "id": "width",
+   "label": "Width",
+   "type": "float",
+   "default": 14,
+   "min": 0,
+   "max": 100,
+   "step": 0.1,
+   "unit": "px"
+  },
+  {
+   "id": "glow",
+   "label": "Glow",
+   "type": "float",
+   "default": 0.4,
+   "min": 0,
+   "max": 2,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "frequency",
+   "label": "Speed",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 5,
+   "step": 0.01
+  },
+  {
+   "id": "color",
+   "label": "Color",
+   "type": "color",
+   "default": "#ffffff",
+   "when": {
+    "style": [
+     0,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   }
+  },
+  {
+   "id": "color2",
+   "label": "Second Color",
+   "type": "color",
+   "default": "#000000",
+   "when": {
+    "style": [
+     4,
+     5
+    ]
+   }
+  },
+  {
+   "id": "opacity",
+   "label": "Opacity",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "source",
+   "label": "Outline Of",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Auto",
+    "Cut-out Edge",
+    "Bright Parts"
+   ]
+  },
+  {
+   "id": "flare",
+   "label": "Beat Flare",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 2,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "decay",
+   "label": "Decay",
+   "type": "float",
+   "default": 0.4,
+   "min": 0.05,
+   "max": 2,
+   "step": 0.01,
+   "unit": "s"
+  },
+  {
+   "id": "beats",
+   "label": "Beats",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Every Beat",
+    "Every 2nd Beat",
+    "Every 4th Beat"
+   ]
+  },
+  {
+   "id": "offset",
+   "label": "Offset",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "unit": "s"
+  },
+  {
+   "id": "bpm",
+   "label": "BPM",
+   "type": "float",
+   "default": 120,
+   "min": 20,
+   "max": 300,
+   "step": 1
+  }
+ ],
+ "passes": [
+  {
+   "target": "shape",
+   "sksl": "uniform shader image;\nuniform float2 size;\nuniform float source;\nfloat luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }\nfloat open(float2 at) { return float(image.eval(at * size).a); }\nhalf4 main(float2 xy) {\n    float bright = source > 1.5 ? 1.0 : 0.0;\n    if (source < 0.5) {\n        float full = min(min(min(open(float2(0.02, 0.02)), open(float2(0.98, 0.02))), min(open(float2(0.02, 0.98)), open(float2(0.98, 0.98)))),\n                         min(min(open(float2(0.5, 0.02)), open(float2(0.5, 0.98))), min(open(float2(0.02, 0.5)), open(float2(0.98, 0.5)))));\n        bright = step(0.99, full);\n    }\n    half4 c = 0.25 * (image.eval(xy + float2(-0.25, -0.25)) + image.eval(xy + float2(0.25, -0.25)) + image.eval(xy + float2(-0.25, 0.25)) + image.eval(xy + float2(0.25, 0.25)));\n    float m = bright > 0.5 ? smoothstep(0.45, 0.62, luma(float3(c.rgb))) : float(c.a);\n    return half4(half(m), half(bright), 0.0, 1.0);\n}\n",
+   "downsample": 2
+  },
+  {
+   "target": "soft",
+   "sksl": "uniform float2 size;\nuniform shader shape;\nhalf4 main(float2 xy) {\n    float r = 0.02 * min(size.x, size.y);\n    float sum = float(shape.eval(xy).r) * 0.14;\n    float w = 0.14;\n    for (int i = 0; i < 16; i++) {\n        float f = sqrt((float(i) + 0.5) / 16.0);\n        float a = float(i) * 2.39996;\n        float k = 1.0 - 0.75 * f * f;\n        sum += k * float(shape.eval(xy + float2(cos(a), sin(a)) * f * r).r);\n        w += k;\n    }\n    return half4(half(sum / w), 0.0, 0.0, 1.0);\n}\n",
+   "downsample": 8
+  },
+  {
+   "target": "broad",
+   "sksl": "uniform float2 size;\nuniform shader soft;\nhalf4 main(float2 xy) {\n    float r = 0.05 * min(size.x, size.y);\n    float sum = float(soft.eval(xy).r) * 0.14;\n    float w = 0.14;\n    for (int i = 0; i < 16; i++) {\n        float f = sqrt((float(i) + 0.5) / 16.0);\n        float a = float(i) * 2.39996;\n        float k = 1.0 - 0.75 * f * f;\n        sum += k * float(soft.eval(xy + float2(cos(a), sin(a)) * f * r).r);\n        w += k;\n    }\n    return half4(half(sum / w), 0.0, 0.0, 1.0);\n}\n",
+   "downsample": 8
+  },
+  {
+   "target": "ring",
+   "sksl": "uniform float2 size;\nuniform float cycles;\nuniform shader shape;\nuniform float style;\nuniform float width;\nfloat h1(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }\nfloat h2(float2 p) { float3 q = fract(float3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nhalf4 main(float2 xy) {\n    float unit = size.x > 0.0 ? 1.0 : 0.0;\n    float reach = max(width, 0.0) * 0.5;\n    float2 at = xy;\n    if (style > 5.5) {\n        float row = floor(xy.y / max(size.y, 1.0) * 28.0);\n        float tick = mod(floor(cycles * 8.0), 997.0);\n        at.x += step(0.78, h2(float2(row, tick))) * (h2(float2(row, tick + 3.7)) - 0.5) * reach * 5.0;\n    }\n    float own = float(shape.eval(at).r);\n    float cover = own;\n    float near = 3.0 * (1.0 - own);\n    for (int i = 0; i < 16; i++) {\n        float an = float(i) * 0.3927;\n        float2 d = float2(cos(an), sin(an)) * reach;\n        for (int k = 1; k <= 3; k++) {\n            float f = float(k) / 3.0;\n            float m = float(shape.eval(at + d * f).r);\n            cover = max(cover, m);\n            near = min(near, f + (1.0 - m) * 2.0);\n        }\n    }\n    return half4(half(clamp(near, 0.0, 1.0)), half(cover), 0.0, unit);\n}\n",
+   "downsample": 2
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float cycles;\nuniform float beat;\nuniform shader shape;\nuniform shader soft;\nuniform shader broad;\nuniform shader ring;\nuniform float style;\nuniform float width;\nuniform float glow;\nuniform float frequency;\nlayout(color) uniform half4 color;\nlayout(color) uniform half4 color2;\nuniform float opacity;\nuniform float source;\nuniform float flare;\nuniform float decay;\nuniform float beats;\nuniform float offset;\nuniform float bpm;\nfloat h1(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }\nfloat h2(float2 p) { float3 q = fract(float3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat noise(float2 p) {\n    float2 i = floor(p);\n    float2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(h2(i), h2(i + float2(1.0, 0.0)), f.x), mix(h2(i + float2(0.0, 1.0)), h2(i + float2(1.0, 1.0)), f.x), f.y);\n}\nfloat luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }\nfloat3 rainbow(float h) { return clamp(abs(fract(h + float3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }\nhalf4 main(float2 xy) {\n    half4 src = image.eval(xy);\n    float boost = 1.0 + flare * beat;\n    float4 sh = float4(shape.eval(xy));\n    float by = step(0.5, sh.g);\n    float own = by > 0.5 ? smoothstep(0.45, 0.62, luma(float3(src.rgb))) : float(src.a);\n    float4 rg = float4(ring.eval(xy));\n    float cover = smoothstep(0.15, 0.85, rg.g);\n    float near = rg.r;\n    float soft = clamp(float(broad.eval(xy).r) * 1.6, 0.0, 1.0) * clamp(glow * boost, 0.0, 2.0);\n    float2 box = max(size, float2(1.0));\n    float2 p = (xy / box - 0.5) * float2(box.x / box.y, 1.0);\n    float ang = atan(p.y, p.x + 0.00001) / 6.2831853;\n    float go = mod(cycles, 600.0);\n    float tick = floor(go * 8.0);\n    float3 one = float3(color.rgb);\n    float3 two = float3(color2.rgb);\n    float3 col = one;\n    float a = max(cover, soft);\n    if (style > 0.5 && style < 1.5) {\n        col = rainbow(ang + go * 0.25);\n    } else if (style > 1.5 && style < 2.5) {\n        col = mix(one, float3(1.0), (1.0 - smoothstep(0.3, 0.75, near)) * cover * 0.7);\n        a = max(cover, min(1.0, soft * 1.6)) * (0.88 + 0.12 * sin(go * 25.0 + h2(float2(tick, 1.0)) * 6.0));\n    } else if (style > 2.5 && style < 3.5) {\n        float2 q = float2(p.x, -p.y) * 9.0 + 50.0;\n        float n = noise(q - float2(0.0, go * 3.0) + 1900.0) * 0.6 + noise(q * 2.3 - float2(0.0, go * 5.0) + 3900.0) * 0.4;\n        float lick = 0.0;\n        float weight = 0.0;\n        for (int j = 0; j < 12; j++) {\n            float fj = float(j) / 11.0;\n            float k = 1.0 - 0.75 * fj;\n            lick += k * float(ring.eval(xy + float2((n - 0.5) * max(width, 0.0) * 1.5 * fj, max(width, 0.0) * 4.5 * fj)).g);\n            weight += k;\n        }\n        float tongues = smoothstep(0.25, 0.72, n);\n        float hot = max(max(cover * (0.4 + 0.75 * tongues), lick / weight * 2.1 * tongues), soft * n);\n        col = mix(one * one * 0.75, one, smoothstep(0.25, 0.6, hot));\n        col = mix(col, mix(sqrt(max(one, 0.02)), float3(1.0), 0.45), smoothstep(0.75, 1.05, hot));\n        a = smoothstep(0.12, 0.45, hot);\n    } else if (style > 3.5 && style < 4.5) {\n        float inner = 1.0 - smoothstep(0.4, 0.55, near);\n        float outer = smoothstep(0.75, 0.9, near) * cover;\n        col = inner > 0.5 ? one : two;\n        a = max(max(inner * cover, outer), soft * 0.7);\n    } else if (style > 4.5 && style < 5.5) {\n        col = mix(one, two, step(0.5, fract(ang * 36.0 - go)));\n    } else if (style > 5.5) {\n        float pick = h2(float2(floor(xy.y / box.y * 28.0), tick + 9.1));\n        col = pick < 0.4 ? float3(1.0, 0.1, 0.25) : (pick < 0.8 ? float3(0.1, 0.95, 1.0) : one);\n        a *= step(0.12, h2(float2(tick, 4.2)));\n    }\n    a = clamp(a, 0.0, 1.0) * clamp(opacity, 0.0, 1.0);\n    if (by > 0.5) return half4(half3(mix(float3(src.rgb), col * float(src.a), a * (1.0 - own))), src.a);\n    return src + (1.0 - src.a) * half4(half3(col * a), half(a));\n}\n"
+}

@@ -1,0 +1,128 @@
+{
+ "id": "schizomax",
+ "name": "Schizomax",
+ "category": "distort",
+ "since": "5.8.0",
+ "description": "One dial from 0 to 100: the further it goes, the wilder the shake, zoom, color split, glitch, fisheye, acid colors and inversion get. Uses the marks made with Mark Beats on the music clip; without them it follows the BPM setting.",
+ "params": [
+  {
+   "id": "chaos",
+   "label": "Chaos",
+   "type": "float",
+   "default": 60,
+   "min": 0,
+   "max": 100,
+   "step": 1
+  },
+  {
+   "id": "sync",
+   "label": "Hits",
+   "type": "choice",
+   "default": 1,
+   "options": [
+    "By Speed",
+    "On Beat"
+   ]
+  },
+  {
+   "id": "frequency",
+   "label": "Chaos Speed",
+   "type": "float",
+   "default": 6,
+   "min": 0,
+   "max": 30,
+   "step": 0.1
+  },
+  {
+   "id": "colors",
+   "label": "Colors",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Acid",
+    "Red",
+    "Black & White"
+   ]
+  },
+  {
+   "id": "flash",
+   "label": "White Flash",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "seed",
+   "label": "Variant",
+   "type": "float",
+   "default": 0,
+   "min": 0,
+   "max": 99,
+   "step": 1
+  },
+  {
+   "id": "decay",
+   "label": "Decay",
+   "type": "float",
+   "default": 0.35,
+   "min": 0.05,
+   "max": 2,
+   "step": 0.01,
+   "unit": "s",
+   "when": {
+    "sync": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "beats",
+   "label": "Beats",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Every Beat",
+    "Every 2nd Beat",
+    "Every 4th Beat"
+   ],
+   "when": {
+    "sync": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "offset",
+   "label": "Offset",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "unit": "s",
+   "when": {
+    "sync": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "bpm",
+   "label": "BPM",
+   "type": "float",
+   "default": 120,
+   "min": 20,
+   "max": 300,
+   "step": 1,
+   "when": {
+    "sync": [
+     1
+    ]
+   }
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float cycles;\nuniform float beat;\nuniform float beatIndex;\nuniform float chaos;\nuniform float sync;\nuniform float frequency;\nuniform float colors;\nuniform float flash;\nuniform float seed;\nuniform float decay;\nuniform float beats;\nuniform float offset;\nuniform float bpm;\nfloat h1(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }\nfloat h2(float2 p) { float3 q = fract(float3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }\nfloat2 fold(float2 uv) { return 1.0 - abs(1.0 - mod(uv, 2.0)); }\nfloat tier(float x, float a, float b) { return smoothstep(a, b, x); }\nhalf4 main(float2 xy) {\n    float l = clamp(chaos / 100.0, 0.0, 1.0);\n    if (l < 0.001) return image.eval(xy);\n    float beatOn = step(0.5, sync);\n    float turn = floor(cycles) + beatOn * floor(beatIndex) * 53.0;\n    float id = mod(turn, 997.0) * 13.0 + floor(seed) * 7.0 + 1.0;\n    float t1 = tier(l, 0.0, 0.25);\n    float t2 = tier(l, 0.2, 0.5);\n    float t3 = tier(l, 0.45, 0.75);\n    float t4 = tier(l, 0.75, 1.0);\n    float pulse = mix(exp(-fract(cycles) * 5.0) * (h1(id) > 0.4 ? 1.0 : 0.35), beat, beatOn);\n    float shake = (0.012 * t1 + 0.05 * t3 + 0.06 * t4) * (0.4 + pulse);\n    float2 jump = (float2(h1(id + 1.0), h1(id + 2.0)) - 0.5) * 2.0 * shake;\n    float zoom = 1.0 + pulse * (0.05 * t1 + 0.15 * t2 + 0.25 * t4);\n    float twist = (h1(id + 3.0) - 0.5) * (0.35 * t3 + 0.6 * t4) + (h1(id + 9.0) > 0.5 ? 1.0 : -1.0) * pulse * 0.2 * t4;\n    float fish = (0.45 * t3 + 0.45 * t4) * (0.6 + 0.4 * h1(id + 4.0));\n    float split = 0.006 * t1 + 0.012 * t2 + 0.02 * t3 + 0.03 * pulse * t2;\n    float glitch = clamp(t3 * (h1(id + 5.0) > 0.35 ? 1.0 : 0.25) + 0.3 * t4, 0.0, 1.4);\n    float pix = h1(id + 6.0) > 0.55 ? 0.012 * t3 + 0.03 * t4 : 0.0;\n    float2 box = max(size, float2(1.0));\n    float2 ar = float2(box.x / box.y, 1.0);\n    float2 p = (xy / box - 0.5) * ar / zoom;\n    float cs = cos(twist);\n    float sn = sin(twist);\n    p = float2(cs * p.x - sn * p.y, sn * p.x + cs * p.y);\n    p *= 1.0 + fish * (dot(p, p) * 1.3 - 0.35);\n    float2 uv = p / ar + 0.5 + jump;\n    float rows = mix(8.0, 40.0, h1(id + 2.7));\n    float row = floor(uv.y * rows);\n    float hit = step(1.0 - glitch * 0.6, h2(float2(row, mod(id, 977.0))));\n    uv.x += (h2(float2(row, mod(id, 977.0) + 4.1)) - 0.5) * 0.3 * glitch * hit;\n    if (pix > 0.0005) {\n        float2 bs = float2(pix, pix * ar.x);\n        uv = (floor(uv / bs) + 0.5) * bs;\n    }\n    float s = split * (1.0 + hit);\n    float2 inside = box - 1.0;\n    half4 c = image.eval(fold(uv) * inside + 0.5);\n    half4 r = image.eval(fold(uv + float2(s, 0.0)) * inside + 0.5);\n    half4 b = image.eval(fold(uv - float2(s, 0.0)) * inside + 0.5);\n    float a = float(max(max(r.a, c.a), b.a));\n    if (a <= 0.0) return half4(0.0);\n    float3 col = float3(r.r, c.g, b.b) / a;\n    float spin = colors < 0.5 ? h1(id + 7.0) * 6.2832 * t3 : 0.0;\n    float3 k = float3(0.57735);\n    col = col * cos(spin) + cross(k, col) * sin(spin) + k * dot(k, col) * (1.0 - cos(spin));\n    float y = luma(col);\n    col = mix(float3(y), col, 1.0 + 1.2 * t2 + 1.3 * t4);\n    col = (col - 0.5) * (1.0 + 0.4 * t2 + 0.7 * t4) + 0.5;\n    float3 tint = colors < 0.5 ? float3(0.4, 1.5, 0.3) : (colors < 1.5 ? float3(1.6, 0.15, 0.1) : float3(1.0));\n    float tintBy = colors > 1.5 ? 0.5 * t2 + 0.5 * t4 : 0.3 * t2 + 0.35 * t4;\n    col = mix(col, clamp(y * tint, 0.0, 1.0), tintBy);\n    col = mix(col, 1.0 - col, h1(id + 8.0) > 0.55 ? t4 : 0.0);\n    col = mix(col, float3(1.0), pulse * pulse * (0.45 * t2 + 0.35 * t4) * clamp(flash, 0.0, 1.0));\n    return half4(half3(clamp(col, 0.0, 1.0) * a), half(a));\n}\n"
+}

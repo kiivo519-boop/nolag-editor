@@ -15,8 +15,6 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Put in the app's own name and logo
-        run: python3 tools/brand.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

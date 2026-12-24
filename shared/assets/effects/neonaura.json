@@ -1,0 +1,134 @@
+{
+ "id": "neonaura",
+ "name": "Neon Aura",
+ "category": "drawing",
+ "since": "5.8.0",
+ "description": "A bright line hugs the outline of the layer, with a soft glow and an electric shimmer. Remove the background first to outline a person. Uses the marks made with Mark Beats on the music clip; without them it follows the BPM setting.",
+ "params": [
+  {
+   "id": "width",
+   "label": "Width",
+   "type": "float",
+   "default": 8,
+   "min": 0,
+   "max": 60,
+   "step": 0.1,
+   "unit": "px"
+  },
+  {
+   "id": "glow",
+   "label": "Glow",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 2,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "brightness",
+   "label": "Brightness",
+   "type": "float",
+   "default": 1.2,
+   "min": 0,
+   "max": 2,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "flicker",
+   "label": "Flicker",
+   "type": "float",
+   "default": 0.25,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "color",
+   "label": "Color",
+   "type": "color",
+   "default": "#59bfff"
+  },
+  {
+   "id": "source",
+   "label": "Outline Of",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Auto",
+    "Cut-out Edge",
+    "Bright Parts"
+   ]
+  },
+  {
+   "id": "flare",
+   "label": "Beat Flare",
+   "type": "float",
+   "default": 0.6,
+   "min": 0,
+   "max": 2,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "decay",
+   "label": "Decay",
+   "type": "float",
+   "default": 0.4,
+   "min": 0.05,
+   "max": 2,
+   "step": 0.01,
+   "unit": "s"
+  },
+  {
+   "id": "beats",
+   "label": "Beats",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Every Beat",
+    "Every 2nd Beat",
+    "Every 4th Beat"
+   ]
+  },
+  {
+   "id": "offset",
+   "label": "Offset",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "unit": "s"
+  },
+  {
+   "id": "bpm",
+   "label": "BPM",
+   "type": "float",
+   "default": 120,
+   "min": 20,
+   "max": 300,
+   "step": 1
+  }
+ ],
+ "passes": [
+  {
+   "target": "shape",
+   "sksl": "uniform shader image;\nuniform float2 size;\nuniform float source;\nfloat luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }\nfloat open(float2 at) { return float(image.eval(at * size).a); }\nhalf4 main(float2 xy) {\n    float bright = source > 1.5 ? 1.0 : 0.0;\n    if (source < 0.5) {\n        float full = min(min(min(open(float2(0.02, 0.02)), open(float2(0.98, 0.02))), min(open(float2(0.02, 0.98)), open(float2(0.98, 0.98)))),\n                         min(min(open(float2(0.5, 0.02)), open(float2(0.5, 0.98))), min(open(float2(0.02, 0.5)), open(float2(0.98, 0.5)))));\n        bright = step(0.99, full);\n    }\n    half4 c = 0.25 * (image.eval(xy + float2(-0.25, -0.25)) + image.eval(xy + float2(0.25, -0.25)) + image.eval(xy + float2(-0.25, 0.25)) + image.eval(xy + float2(0.25, 0.25)));\n    float m = bright > 0.5 ? smoothstep(0.45, 0.62, luma(float3(c.rgb))) : float(c.a);\n    return half4(half(m), half(bright), 0.0, 1.0);\n}\n",
+   "downsample": 4
+  },
+  {
+   "target": "soft",
+   "sksl": "uniform float2 size;\nuniform shader shape;\nhalf4 main(float2 xy) {\n    float r = 0.02 * min(size.x, size.y);\n    float sum = float(shape.eval(xy).r) * 0.14;\n    float w = 0.14;\n    for (int i = 0; i < 16; i++) {\n        float f = sqrt((float(i) + 0.5) / 16.0);\n        float a = float(i) * 2.39996;\n        float k = 1.0 - 0.75 * f * f;\n        sum += k * float(shape.eval(xy + float2(cos(a), sin(a)) * f * r).r);\n        w += k;\n    }\n    return half4(half(sum / w), 0.0, 0.0, 1.0);\n}\n",
+   "downsample": 8
+  },
+  {
+   "target": "broad",
+   "sksl": "uniform float2 size;\nuniform shader soft;\nhalf4 main(float2 xy) {\n    float r = 0.06 * min(size.x, size.y);\n    float sum = float(soft.eval(xy).r) * 0.14;\n    float w = 0.14;\n    for (int i = 0; i < 16; i++) {\n        float f = sqrt((float(i) + 0.5) / 16.0);\n        float a = float(i) * 2.39996;\n        float k = 1.0 - 0.75 * f * f;\n        sum += k * float(soft.eval(xy + float2(cos(a), sin(a)) * f * r).r);\n        w += k;\n    }\n    return half4(half(sum / w), 0.0, 0.0, 1.0);\n}\n",
+   "downsample": 8
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float beat;\nuniform shader shape;\nuniform shader broad;\nuniform float width;\nuniform float glow;\nuniform float brightness;\nuniform float flicker;\nlayout(color) uniform half4 color;\nuniform float source;\nuniform float flare;\nuniform float decay;\nuniform float beats;\nuniform float offset;\nuniform float bpm;\nfloat h1(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }\nfloat h2(float2 p) { float3 q = fract(float3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat noise(float2 p) {\n    float2 i = floor(p);\n    float2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(h2(i), h2(i + float2(1.0, 0.0)), f.x), mix(h2(i + float2(0.0, 1.0)), h2(i + float2(1.0, 1.0)), f.x), f.y);\n}\nfloat luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }\nhalf4 main(float2 xy) {\n    half4 src = image.eval(xy);\n    float bright = max(brightness, 0.0) * (1.0 + flare * beat);\n    if (bright < 0.005) return src;\n    float by = step(0.5, float(shape.eval(xy).g));\n    float ms = by > 0.5 ? smoothstep(0.45, 0.62, luma(float3(src.rgb))) : float(src.a);\n    float own = float(shape.eval(xy).r);\n    float dil = own;\n    float reach = max(width, 0.5) + 2.0;\n    for (int i = 0; i < 12; i++) {\n        float an = float(i) * 0.5236;\n        float2 d = float2(cos(an), sin(an)) * reach;\n        dil = max(dil, float(shape.eval(xy + d).r));\n        dil = max(dil, float(shape.eval(xy + d * 0.5).r) * 0.9);\n    }\n    float edge = smoothstep(0.05, 0.6, clamp(dil - ms, 0.0, 1.0));\n    float wide = float(broad.eval(xy).r);\n    float halo = clamp(wide * 1.25, 0.0, 1.0) * (1.0 - ms);\n    float2 p = xy / max(size.y, 1.0);\n    float clock = mod(time, 600.0);\n    float run = noise(p * 38.0 + float2(clock * 6.0, 900.0 - clock * 4.0));\n    float shim = clamp(flicker, 0.0, 1.0);\n    float buzz = 1.0 - shim * 0.6 * step(0.82, h2(float2(floor(clock * 18.0), 2.3)));\n    float line = edge * (1.0 - shim * 0.5 + shim * 0.9 * run) * buzz;\n    halo *= max(glow, 0.0) * (0.85 + 0.15 * run) * buzz;\n    float3 tint = float3(color.rgb) * float(color.a);\n    float3 core = mix(tint, float3(1.0), smoothstep(0.1, 0.6, own) * 0.65 * float(color.a));\n    float3 col = min((core * line * 1.3 + tint * halo * 0.9) * bright, float3(1.0));\n    float inner = ms * clamp((1.0 - wide) * 2.0, 0.0, 1.0) * clamp(glow, 0.0, 2.0);\n    float3 light = tint * inner * 0.45 * bright;\n    float a = float(src.a);\n    if (by > 0.5) {\n        float3 base = min(float3(src.rgb) + light * (a - float3(src.rgb)), float3(a));\n        return half4(half3(a - (a - base) * (1.0 - col * (1.0 - ms))), src.a);\n    }\n    float3 base = min(float3(src.rgb) + light * a * (1.0 - float3(src.rgb)), float3(a));\n    float over = clamp(max(col.r, max(col.g, col.b)), 0.0, 1.0);\n    float outA = a + (1.0 - a) * over;\n    return half4(half3(min(base + (1.0 - a) * col, float3(outA))), half(outA));\n}\n"
+}

@@ -7,6 +7,7 @@ import app.absentmotion.ui.tutorial.tutorialTarget
 import app.absentmotion.platform.asImageBitmap
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.editor.addEffectToChosen
+import app.absentmotion.editor.markBeatsFor
 import app.absentmotion.platform.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -386,7 +387,7 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
         val targets = state.effectTargets
         if (targets != null) {
             val added = state.addEffectToChosen(targets, skip = { !effect.usable(blockedCategory(it), it.kind) }) { layer: app.absentmotion.model.Layer -> effect.instance(preset, layer.endTime - layer.startTime) }
-            if (added == 0) app.absentmotion.platform.Toast.makeText(context, context.getString(R.string.effects_paste_no_target), app.absentmotion.platform.Toast.LENGTH_LONG).show() else learn(effect)
+            if (added == 0) app.absentmotion.platform.Toast.makeText(context, context.getString(R.string.effects_paste_no_target), app.absentmotion.platform.Toast.LENGTH_LONG).show() else { learn(effect); state.markBeatsFor(context, effect.id) }
             recent = (listOf(effect.id) + recent.filterNot { it == effect.id }).take(40)
             history.edit().putString("recent", recent.joinToString("|")).apply()
             close()
@@ -394,6 +395,7 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
         }
         learn(effect)
         state.editSelected { layer -> layer.addEffect(effect.instance(preset, layer.endTime - layer.startTime)) }
+        state.markBeatsFor(context, effect.id)
         recent = (listOf(effect.id) + recent.filterNot { it == effect.id }).take(40)
         history.edit().putString("recent", recent.joinToString("|")).apply()
         state.effectIndex = (state.selected?.effects?.size ?: 0) - 1

@@ -1,0 +1,143 @@
+{
+ "id": "strobe",
+ "name": "Strobe",
+ "category": "color",
+ "since": "5.8.0",
+ "description": "Blinks the layer to white, black or any color, steadily or once on every beat. Uses the marks made with Mark Beats on the music clip; without them it follows the BPM setting.",
+ "params": [
+  {
+   "id": "strength",
+   "label": "Strength",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "frequency",
+   "label": "Frequency",
+   "type": "float",
+   "default": 8,
+   "min": 0,
+   "max": 30,
+   "step": 0.1,
+   "unit": "Hz"
+  },
+  {
+   "id": "length_",
+   "label": "Flash Length",
+   "type": "float",
+   "default": 0.5,
+   "min": 0.05,
+   "max": 0.95,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "softness",
+   "label": "Softness",
+   "type": "float",
+   "default": 0,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "color",
+   "label": "Color",
+   "type": "color",
+   "default": "#ffffff"
+  },
+  {
+   "id": "alternate",
+   "label": "Two Colors",
+   "type": "switch",
+   "default": false
+  },
+  {
+   "id": "color2",
+   "label": "Second Color",
+   "type": "color",
+   "default": "#000000",
+   "when": {
+    "alternate": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "sync",
+   "label": "Rhythm",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Steady",
+    "On Beat"
+   ]
+  },
+  {
+   "id": "decay",
+   "label": "Decay",
+   "type": "float",
+   "default": 0.4,
+   "min": 0.05,
+   "max": 2,
+   "step": 0.01,
+   "unit": "s",
+   "when": {
+    "sync": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "beats",
+   "label": "Beats",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Every Beat",
+    "Every 2nd Beat",
+    "Every 4th Beat"
+   ],
+   "when": {
+    "sync": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "offset",
+   "label": "Offset",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "unit": "s",
+   "when": {
+    "sync": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "bpm",
+   "label": "BPM",
+   "type": "float",
+   "default": 120,
+   "min": 20,
+   "max": 300,
+   "step": 1,
+   "when": {
+    "sync": [
+     1
+    ]
+   }
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float cycles;\nuniform float beat;\nuniform float beatTime;\nuniform float beatIndex;\nuniform float strength;\nuniform float frequency;\nuniform float length_;\nuniform float softness;\nlayout(color) uniform half4 color;\nuniform float alternate;\nlayout(color) uniform half4 color2;\nuniform float sync;\nuniform float decay;\nuniform float beats;\nuniform float offset;\nuniform float bpm;\nfloat ease(float x) { return smoothstep(0.0, 1.0, x); }\nhalf4 main(float2 xy) {\n    half4 c = image.eval(xy);\n    float on = clamp(length_, 0.01, 0.99);\n    bool byBeat = sync > 0.5;\n    float phase = byBeat ? beatTime * max(frequency, 0.01) : fract(cycles);\n    float index = byBeat ? floor(beatIndex) : floor(cycles);\n    float edge = clamp(softness, 0.0, 1.0) * on * 0.5;\n    float k = phase >= on || phase < 0.0 || (byBeat && beat <= 0.0) ? 0.0 : (edge < 0.0001 ? 1.0 : ease(phase / edge) * ease((on - phase) / edge));\n    half4 flash = alternate > 0.5 && mod(index, 2.0) > 0.5 ? color2 : color;\n    k *= clamp(strength, 0.0, 1.0) * float(flash.a);\n    return half4(mix(c.rgb, flash.rgb * c.a, half(k)), c.a);\n}\n"
+}

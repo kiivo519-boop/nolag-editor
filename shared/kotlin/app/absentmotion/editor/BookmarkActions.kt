@@ -14,8 +14,11 @@ import app.absentmotion.i18n.AppText
 import app.absentmotion.model.Layer
 import app.absentmotion.model.Scene
 import app.absentmotion.platform.Context
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.Closeable
 import kotlin.coroutines.coroutineContext
@@ -152,4 +155,31 @@ suspend fun EditorState.markBeats(
     val hits = analysis.pick(band, mode, sensitivity)
     if (groupPath != path) return 0
     return applyBeatMarkers(layer, hits, replaceInClip = false)
+}
+
+/** The clip whose beats an effect should follow: the longest audible audio layer, when nothing is marked yet. */
+internal fun Scene.musicToMark(effect: String): Layer? =
+    if (!readsBeats(effect) || bookmarks.isNotEmpty()) null
+    else layers.filter { it.kind == "audio" && it.soundUri != null && it.node["hidden"] != "true" }.maxByOrNull { it.endTime - it.startTime }
+
+private val beatMarking by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
+
+/** Marks the music's beats when an effect that follows them is added, so it moves with the song and not with a fixed tempo. */
+fun EditorState.markBeatsFor(context: Context, effect: String) {
+    if (inGroup) return
+    val layer = scene.musicToMark(effect) ?: return
+    beatMarking.launch {
+        val hits = try {
+            analyzeLayerBeats(context, scene, layer).takeIf { it.rhythmic }?.pick().orEmpty()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return@launch
+        }
+        val now = scene.layer(layer.id)
+        if (hits.isEmpty() || inGroup || scene.bookmarks.isNotEmpty() || now?.node != layer.node) return@launch
+        val added = applyBeatMarkers(layer, hits, replaceInClip = false)
+        if (added > 0) app.absentmotion.platform.Toast.makeText(context, context.resources.getQuantityString(R.plurals.menu_beats_marked, added, added.toString()),
+            app.absentmotion.platform.Toast.LENGTH_SHORT).show()
+    }
 }

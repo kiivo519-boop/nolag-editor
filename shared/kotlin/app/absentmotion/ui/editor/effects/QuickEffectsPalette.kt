@@ -79,6 +79,7 @@ import app.absentmotion.audio.withVoicePreset
 import app.absentmotion.desk.DeskShortcuts
 import app.absentmotion.desk.Shortcut
 import app.absentmotion.editor.EditorPanel
+import app.absentmotion.editor.markBeatsFor
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.MultiSelect
 import app.absentmotion.editor.addEffectToChosen
@@ -267,6 +268,7 @@ internal fun QuickEffectsPalette(state: EditorState, onDismiss: () -> Unit) {
                     state.effectIndex = (state.selected?.effects?.size ?: 0) - 1
                     state.revealCount++
                 }
+                state.markBeatsFor(context, effect.id)
                 recent = (listOf(effect.id) + recent.filterNot { it == effect.id }).take(40)
                 history.edit().putString("recent", recent.joinToString("|")).apply()
             }

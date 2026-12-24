@@ -1,0 +1,212 @@
+{
+ "id": "blobtrack",
+ "name": "Blob Tracking",
+ "category": "drawing",
+ "since": "5.8.0",
+ "description": "Finds the bright, dark or detailed spots of the picture and marks each one with a frame, its live X and Y and lines between them. Uses the marks made with Mark Beats on the music clip; without them it follows the BPM setting.",
+ "params": [
+  {
+   "id": "find",
+   "label": "Find",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Bright",
+    "Dark",
+    "Detail"
+   ]
+  },
+  {
+   "id": "density",
+   "label": "Density",
+   "type": "float",
+   "default": 4,
+   "min": 1,
+   "max": 10,
+   "step": 1
+  },
+  {
+   "id": "sensitivity",
+   "label": "Sensitivity",
+   "type": "float",
+   "default": 0.6,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "mark",
+   "label": "Mark",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Box",
+    "Corners",
+    "Crosshair",
+    "Circle"
+   ]
+  },
+  {
+   "id": "scale",
+   "label": "Mark Size",
+   "type": "float",
+   "default": 1,
+   "min": 0.1,
+   "max": 3,
+   "step": 0.01
+  },
+  {
+   "id": "width",
+   "label": "Line Width",
+   "type": "float",
+   "default": 3,
+   "min": 0.5,
+   "max": 20,
+   "step": 0.1,
+   "unit": "px"
+  },
+  {
+   "id": "lines",
+   "label": "Lines",
+   "type": "choice",
+   "default": 1,
+   "options": [
+    "None",
+    "Neighbors",
+    "Web"
+   ]
+  },
+  {
+   "id": "text",
+   "label": "Coordinates",
+   "type": "switch",
+   "default": true
+  },
+  {
+   "id": "textSize",
+   "label": "Text Size",
+   "type": "float",
+   "default": 22,
+   "min": 6,
+   "max": 120,
+   "step": 1,
+   "unit": "px",
+   "when": {
+    "text": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "color",
+   "label": "Color",
+   "type": "color",
+   "default": "#ffffff"
+  },
+  {
+   "id": "opacity",
+   "label": "Opacity",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true
+  },
+  {
+   "id": "only",
+   "label": "Only The Marks",
+   "type": "switch",
+   "default": false
+  },
+  {
+   "id": "sync",
+   "label": "Appear",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Always",
+    "On Beat"
+   ]
+  },
+  {
+   "id": "decay",
+   "label": "Decay",
+   "type": "float",
+   "default": 0.4,
+   "min": 0.05,
+   "max": 2,
+   "step": 0.01,
+   "unit": "s",
+   "when": {
+    "sync": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "beats",
+   "label": "Beats",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Every Beat",
+    "Every 2nd Beat",
+    "Every 4th Beat"
+   ],
+   "when": {
+    "sync": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "offset",
+   "label": "Offset",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "unit": "s",
+   "when": {
+    "sync": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "bpm",
+   "label": "BPM",
+   "type": "float",
+   "default": 120,
+   "min": 20,
+   "max": 300,
+   "step": 1,
+   "when": {
+    "sync": [
+     1
+    ]
+   }
+  }
+ ],
+ "passes": [
+  {
+   "target": "small",
+   "sksl": "uniform shader image;\nuniform float2 size;\nfloat luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }\nhalf4 main(float2 xy) {\n    half4 c = half4(0.0);\n    for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) c += image.eval(xy + (float2(float(x), float(y)) - 1.0) * 0.33);\n    c /= 9.0;\n    return half4(half(luma(float3(c.rgb))), c.a, 0.0, 1.0);\n}\n",
+   "downsample": 8
+  },
+  {
+   "target": "peak",
+   "sksl": "uniform float2 size;\nuniform shader small;\nuniform float find;\nuniform float density;\nfloat cellSide() { return max(min(size.x, size.y) / max(floor(density + 0.5), 1.0), 1.0); }\nfloat want(float2 at) {\n    if (at.x < 0.0 || at.y < 0.0 || at.x > size.x || at.y > size.y) return 0.0;\n    half4 c = small.eval(at);\n    if (find < 0.5) return float(c.r);\n    if (find < 1.5) return float(c.g - c.r);\n    float e = min(size.x, size.y) / 90.0;\n    float gx = float(small.eval(at + float2(e, 0.0)).r - small.eval(at - float2(e, 0.0)).r);\n    float gy = float(small.eval(at + float2(0.0, e)).r - small.eval(at - float2(0.0, e)).r);\n    return clamp(length(float2(gx, gy)) + min(abs(gx), abs(gy)), 0.0, 1.0);\n}\nhalf4 main(float2 xy) {\n    float c = cellSide();\n    float2 cell = floor(xy / c);\n    float best = 0.0;\n    float mean = 0.0;\n    float2 at = float2(0.5);\n    for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {\n        float2 q = (float2(float(x), float(y)) + 0.5) / 8.0;\n        float v = want((cell + q) * c);\n        mean += v / 64.0;\n        if (v > best) { best = v; at = q; }\n    }\n    return half4(half(at.x), half(at.y), half(best * step(0.03, best - mean)), 1.0);\n}\n",
+   "downsample": 8
+  },
+  {
+   "target": "spot",
+   "sksl": "uniform float2 size;\nuniform shader small;\nuniform shader peak;\nuniform float find;\nuniform float density;\nuniform float sensitivity;\nfloat cellSide() { return max(min(size.x, size.y) / max(floor(density + 0.5), 1.0), 1.0); }\nfloat want(float2 at) {\n    if (at.x < 0.0 || at.y < 0.0 || at.x > size.x || at.y > size.y) return 0.0;\n    half4 c = small.eval(at);\n    if (find < 0.5) return float(c.r);\n    if (find < 1.5) return float(c.g - c.r);\n    float e = min(size.x, size.y) / 90.0;\n    float gx = float(small.eval(at + float2(e, 0.0)).r - small.eval(at - float2(e, 0.0)).r);\n    float gy = float(small.eval(at + float2(0.0, e)).r - small.eval(at - float2(0.0, e)).r);\n    return clamp(length(float2(gx, gy)) + min(abs(gx), abs(gy)), 0.0, 1.0);\n}\nhalf4 main(float2 xy) {\n    float c = cellSide();\n    float2 cell = floor(xy / c);\n    half4 mine = peak.eval((cell + 0.5) * c);\n    float best = float(mine.b);\n    float need = find > 1.5 ? mix(0.6, 0.06, clamp(sensitivity, 0.0, 1.0)) : mix(0.97, 0.3, clamp(sensitivity, 0.0, 1.0));\n    if (best < need) return half4(0.0, 0.0, 0.0, 1.0);\n    float2 at = cell + float2(mine.rg);\n    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {\n        if (x == 0 && y == 0) continue;\n        float2 other = cell + float2(float(x), float(y));\n        half4 o = peak.eval((other + 0.5) * c);\n        float ahead = float(o.b) - best + 0.0001 * float(x + 2 * y);\n        if (ahead > 0.0 && distance(other + float2(o.rg), at) < 0.62) return half4(0.0, 0.0, 0.0, 1.0);\n    }\n    float sum = 0.0;\n    float2 mid = float2(0.0);\n    float2 wide = float2(0.0);\n    for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {\n        float2 q = float2(float(x), float(y)) / 3.0 * 0.5;\n        float v = want((at + q) * c);\n        float w = max(v - best * 0.72, 0.0);\n        sum += w;\n        mid += w * q;\n        wide += w * q * q;\n    }\n    if (sum <= 0.0001) return half4(0.0, 0.0, 0.0, 1.0);\n    mid /= sum;\n    wide = sqrt(max(wide / sum - mid * mid, 0.0));\n    float2 to = clamp((at + mid - cell + 0.5) / 2.0, 0.0, 1.0);\n    return half4(half(to.x), half(to.y), half(clamp(0.25 + 0.75 * clamp(max(wide.x, wide.y) * 2.6, 0.0, 1.0), 0.0, 1.0)), 1.0);\n}\n",
+   "downsample": 8
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float beat;\nuniform shader spot;\nuniform float find;\nuniform float density;\nuniform float sensitivity;\nuniform float mark;\nuniform float scale;\nuniform float width;\nuniform float lines;\nuniform float text;\nuniform float textSize;\nlayout(color) uniform half4 color;\nuniform float opacity;\nuniform float only;\nuniform float sync;\nuniform float decay;\nuniform float beats;\nuniform float offset;\nuniform float bpm;\nfloat cellSide() { return max(min(size.x, size.y) / max(floor(density + 0.5), 1.0), 1.0); }\nfloat3 spotAt(float2 cell) {\n    if (cell.x < 0.0 || cell.y < 0.0) return float3(0.0);\n    half4 s = spot.eval((cell + 0.5) * cellSide());\n    return float3((cell + float2(s.rg) * 2.0 - 0.5) * cellSide(), float(s.b));\n}\nfloat bar(float d, float w) { return 1.0 - smoothstep(w * 0.5 - 0.5, w * 0.5 + 0.5, d); }\nfloat segment(float2 p, float2 a, float2 b) {\n    float2 d = b - a;\n    return length(p - a - d * clamp(dot(p - a, d) / max(dot(d, d), 0.001), 0.0, 1.0));\n}\nfloat digitBits(float d) {\n    if (d < 0.5) return 31599.0;\n    if (d < 1.5) return 11415.0;\n    if (d < 2.5) return 29671.0;\n    if (d < 3.5) return 29647.0;\n    if (d < 4.5) return 23497.0;\n    if (d < 5.5) return 31183.0;\n    if (d < 6.5) return 31215.0;\n    if (d < 7.5) return 29257.0;\n    if (d < 8.5) return 31727.0;\n    return 31695.0;\n}\nfloat letter(float bits, float2 q) {\n    float2 c = floor(q * float2(3.0, 5.0));\n    if (c.x < 0.0 || c.y < 0.0 || c.x > 2.0 || c.y > 4.0) return 0.0;\n    return step(0.5, mod(floor(bits / exp2(14.0 - (c.y * 3.0 + c.x)) + 0.001), 2.0));\n}\nfloat figure(float value, float place) { return mod(floor(value / place + 0.001), 10.0); }\nfloat label(float2 p, float2 value, float h) {\n    float w = h * 0.8;\n    if (p.x < 0.0 || p.y < 0.0 || p.y >= h || p.x >= w * 13.0) return 0.0;\n    float n = floor(p.x / w);\n    float2 q = float2(fract(p.x / w) * 1.3, p.y / h);\n    if (n < 0.5) return letter(23213.0, q);\n    if (n > 6.5 && n < 7.5) return letter(23186.0, q);\n    float v = n < 6.5 ? value.x : value.y;\n    float k = n < 6.5 ? n - 2.0 : n - 9.0;\n    if (k < -0.5 || k > 3.5) return 0.0;\n    float place = k < 0.5 ? 1000.0 : (k < 1.5 ? 100.0 : (k < 2.5 ? 10.0 : 1.0));\n    return letter(digitBits(figure(v, place)), q);\n}\nhalf4 main(float2 xy) {\n    half4 src = image.eval(xy);\n    float show = clamp(opacity, 0.0, 1.0) * float(color.a);\n    float pop = 0.0;\n    if (sync > 0.5) { pop = beat; show *= 0.25 + 0.75 * beat; }\n    if (show < 0.004) return src;\n    float c = cellSide();\n    float2 home = floor(xy / c);\n    float ink = 0.0;\n    float links = 0.0;\n    float w = max(width, 0.5);\n    float h = max(textSize, 4.0);\n    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {\n        float2 cell = home + float2(float(x), float(y));\n        float3 s = spotAt(cell);\n        if (s.z < 0.1) continue;\n        float2 p = xy - s.xy;\n        float r = s.z * 0.42 * c * max(scale, 0.0) * (1.0 + 0.35 * pop);\n        float2 q = abs(p);\n        float rim = abs(max(q.x, q.y) - r);\n        if (mark < 0.5) ink = max(ink, bar(rim, w));\n        else if (mark < 1.5) ink = max(ink, bar(rim, w) * step(r * 0.44, min(q.x, q.y)));\n        else if (mark < 2.5) {\n            ink = max(ink, bar(min(q.x, q.y), w) * step(r * 0.35, max(q.x, q.y)) * step(max(q.x, q.y), r * 1.5));\n            ink = max(ink, bar(abs(max(q.x, q.y) - r * 0.35), w));\n        } else ink = max(ink, bar(abs(length(p) - r), w));\n        ink = max(ink, bar(length(p), w * 2.2));\n        if (text > 0.5) {\n            float top = -r - w * 1.5 - h;\n            if (s.y + top < 0.0) top = r + w * 1.5;\n            float left = clamp(s.x - r, 2.0, max(size.x - h * 10.6, 2.0)) - s.x;\n            ink = max(ink, label(p - float2(left, top), clamp(floor(s.xy), 0.0, 9999.0), h));\n        }\n        if (lines > 0.5) {\n            float3 e = spotAt(cell + float2(1.0, 0.0));\n            float3 d = spotAt(cell + float2(0.0, 1.0));\n            if (e.z > 0.1) links = max(links, bar(segment(xy, s.xy, e.xy), w * 0.6));\n            if (d.z > 0.1) links = max(links, bar(segment(xy, s.xy, d.xy), w * 0.6));\n            if (lines > 1.5) {\n                float3 f = spotAt(cell + float2(1.0, 1.0));\n                float3 g = spotAt(cell + float2(-1.0, 1.0));\n                if (f.z > 0.1) links = max(links, bar(segment(xy, s.xy, f.xy), w * 0.6));\n                if (g.z > 0.1) links = max(links, bar(segment(xy, s.xy, g.xy), w * 0.6));\n            }\n        }\n    }\n    float k = max(ink, links * 0.7) * show;\n    if (only > 0.5) return half4(color.rgb * half(k), half(k));\n    return half4(color.rgb * half(k), half(k)) + src * half(1.0 - k);\n}\n"
+}

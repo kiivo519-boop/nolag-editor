@@ -81,6 +81,11 @@ def main():
             with open(path, "w", encoding="utf-8", newline="") as f:
                 f.write(after)
             changed += 1
+    path = os.path.join(ROOT, "version.properties")
+    with open(path, encoding="utf-8", newline="") as f:
+        version = f.read()
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(re.sub(r"versionName=.*", f"versionName={brand['versionName']}", version))
     icon = os.path.join(ROOT, "windows/AbsentMotion.ico")
     if os.path.exists(icon):
         os.replace(icon, os.path.join(ROOT, f"windows/{slug}.ico"))
