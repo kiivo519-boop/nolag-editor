@@ -636,6 +636,8 @@ object PreviewCache {
         var failures = 0
         var full = false
         var drawMs = 0.0
+        var stillMs = 0.0
+        var lightRow = 0
         val started = System.nanoTime()
         try {
             coroutineScope {
@@ -654,13 +656,15 @@ object PreviewCache {
                         val frame = toDraw() ?: break
                         if (!heapRoom(width.toLong() * height * 12)) break
                         val began = System.nanoTime()
-                        val pixels = try { draw(next.scene.frameStart(frame), width, height, next.accurateBlur) } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                            Log.w(TAG, "frame $frame is not ready for the preview", e)
+                        // Not on the interface's thread: a frame would wait there for the screen several times over.
+                        val pixels = try { withContext(Dispatchers.Default) { draw(next.scene.frameStart(frame), width, height, next.accurateBlur) } } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                            if (current()) Log.w(TAG, "frame $frame is not ready for the preview", e)
                             null
                         }
                         val ms = (System.nanoTime() - began) / 1e6
                         val drawnMs = state.engine.lastStillMs
                         if (pixels == null) {
+                            if (!current()) break
                             failures++
                             // Some phones cannot read the original beside the picture on the screen; its light copy will do as soon as it is made.
                             if (failures >= 5 || VideoProxies.progress.value.isNotEmpty()) break
@@ -670,14 +674,20 @@ object PreviewCache {
                         failures = 0
                         frames++
                         drawMs += ms
+                        stillMs += drawnMs
                         val heavy = plan.heavy(drawnMs)
                         if (!keep()) break
                         if (heavy) {
                             // Light copies of the videos wait: until the frames are there, they take the graphics and the video chip away from them.
-                            if (++heavyFrames == 3) VideoProxies.preparing = true
+                            VideoProxies.preparing = true
+                            heavyFrames++
+                            lightRow = 0
                             val encoder = encoders[heavyFrames and 1]
                             pending = frame to async(Dispatchers.Default) { encoder.encode(pixels, cell) }
-                        } else if (key == next) light.set(frame)
+                        } else {
+                            if (key == next) light.set(frame)
+                            if (++lightRow >= 20) VideoProxies.preparing = false
+                        }
                         plan.done(frame, heavy)
                         if (heavyFrames >= 3 || rushing) preparing = plan.progress
                         delay(1)
@@ -704,11 +714,11 @@ object PreviewCache {
             val waiting = failures > 0 && VideoProxies.progress.value.isNotEmpty()
             if (waiting && !saidWaiting) WorkLog.add("preparing waits for the light copy of a video")
             saidWaiting = waiting
-            if (heavyFrames > 0 || failures > 0 && !waiting) WorkLog.add("preparing: %d frames in %.1f s, %.0f ms each at %dx%d, ready %d%%%s%s%s".format(java.util.Locale.ROOT,
-                frames, (System.nanoTime() - started) / 1e9, drawMs / frames.coerceAtLeast(1), width, height, (plan.progress * 100).toInt(),
+            if (heavyFrames > 0 || failures > 0 && !waiting) WorkLog.add("preparing: %d frames in %.1f s, %.0f ms each (%.0f to draw) at %dx%d, ready %d%%%s%s%s".format(java.util.Locale.ROOT,
+                frames, (System.nanoTime() - started) / 1e9, drawMs / frames.coerceAtLeast(1), stillMs / frames.coerceAtLeast(1), width, height, (plan.progress * 100).toInt(),
                 if (rushing) ", whole project asked for" else "", if (full) ", storage full" else "", if (failures > 0) ", $failures not drawn" else ""))
-            if (frames > 0) Log.i(TAG, "background drawn=%d kept=%d size=%dx%d bytes=%d ms=%d drawAvg=%.1f progress=%.2f done=%b full=%b".format(
-                frames, built.count, width, height, built.bytes, (System.nanoTime() - started) / 1_000_000, drawMs / frames, plan.progress, plan.next() == null, full))
+            if (frames > 0) Log.i(TAG, "background drawn=%d kept=%d size=%dx%d bytes=%d ms=%d frameAvg=%.1f drawAvg=%.1f progress=%.2f done=%b full=%b".format(
+                frames, built.count, width, height, built.bytes, (System.nanoTime() - started) / 1_000_000, drawMs / frames, stillMs / frames, plan.progress, plan.next() == null, full))
         }
     }
 

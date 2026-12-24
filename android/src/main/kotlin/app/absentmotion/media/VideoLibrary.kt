@@ -127,7 +127,14 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
     private data class Request(
         val scene: Scene, val timeMs: Int, val playing: Boolean,
         val smoothing: Smoothing = Smoothing(), val fps: Int = 0, val warm: Boolean = false, val light: Boolean = false,
-    ) { val born = System.nanoTime() }
+        val alive: (() -> Boolean)? = null,
+    ) {
+        val born = System.nanoTime()
+        val dropped: Boolean get() = alive?.invoke() == false
+    }
+
+    /** Nobody waits for this frame any more: the user went on before it was read. */
+    private class DroppedFrame : Exception()
 
     init {
         scope.launch {
@@ -200,11 +207,11 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
     }
 
     suspend fun <T> withExact(
-        scene: Scene, timeMs: Int, smoothing: Smoothing = Smoothing(), fps: Int = 0, light: Boolean = false, draw: suspend () -> T,
+        scene: Scene, timeMs: Int, smoothing: Smoothing = Smoothing(), fps: Int = 0, light: Boolean = false, alive: (() -> Boolean)? = null, draw: suspend () -> T,
     ): T = lock.withLock {
         paused = true
         try {
-            val request = Request(scene, timeMs, false, smoothing, fps, light = light)
+            val request = Request(scene, timeMs, false, smoothing, fps, light = light, alive = alive)
             reconcile(request, pool = true)
             val wanted = visible(request)
             wanted.forEach { installed.remove(it.layer.id) }
@@ -402,9 +409,13 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
 
         fun request(request: Request, sample: VideoSample) { queue.trySend(Triple(request, sample, false)) }
         suspend fun exact(request: Request, sample: VideoSample) {
-            try { decode(request, sample, exact = true) }
+            try {
+                decode(request, sample, exact = true)
+                if (request.dropped) throw DroppedFrame()
+            }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                if (request.dropped) throw e as? DroppedFrame ?: DroppedFrame()
                 Log.w("AMVideo", "Cannot decode $uri layer $id at ${request.timeMs} ms", e)
                 decoderLock.withLock { decoder?.close(); decoder = null }
                 val copy = VideoProxies.ready(context, uri, version)?.takeIf { exactCopy == null }
@@ -427,7 +438,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             trail(source, request, sample, exact)
         }
 
-        private fun obsolete(request: Request, exact: Boolean): Boolean = !exact && latest.let { now ->
+        private fun obsolete(request: Request, exact: Boolean): Boolean = if (exact) request.dropped else latest.let { now ->
             paused || stopped || ((!request.playing || now?.playing != true) && now !== request) ||
                 now.scene != request.scene || visible(now).none { it.layer.id == id }
         }

@@ -857,7 +857,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                         val began = System.nanoTime()
                         engine().previewStill(timeMs.toDouble(), width, height, accurateBlur).also { lastStillMs = (System.nanoTime() - began) / 1e6 }
                     }
-                    if (videos != null) videos.withExact(document, timeMs, light = true) { draw() } else draw()
+                    if (videos != null) videos.withExact(document, timeMs, light = true, alive = { !playing && accept() }) { draw() } else draw()
                 }
             } finally {
                 withContext(NonCancellable + dispatcher) {
