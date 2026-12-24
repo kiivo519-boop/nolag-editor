@@ -34,6 +34,9 @@ jobs:
         with:
           path: ${{ runner.temp }}\amw\ffamp-libraries
           key: windows-ffamp-${{ hashFiles('third_party/FFamp/third_party/build_windows.sh') }}
+      - name: Get the tools
+        timeout-minutes: 12
+        run: ./windows/ci_build.ps1 -Step tools -Work "$env:RUNNER_TEMP\amw"
       - name: Build Skia
         timeout-minutes: 90
         run: ./windows/ci_build.ps1 -Step skia -Work "$env:RUNNER_TEMP\amw"

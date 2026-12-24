@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('all', 'skia', 'libraries', 'app', 'installers')][string]$Step = 'all',
+    [ValidateSet('all', 'tools', 'skia', 'libraries', 'app', 'installers')][string]$Step = 'all',
     [string]$Work = '',
     [string]$App = '',
     [string]$Out = '',
@@ -83,6 +83,8 @@ $env:GIT_CONFIG_KEY_0 = 'core.longpaths'
 $env:GIT_CONFIG_VALUE_0 = 'true'
 $env:GIT_CONFIG_KEY_1 = 'core.autocrlf'
 $env:GIT_CONFIG_VALUE_1 = 'false'
+
+if ($Step -eq 'tools') { Say 'The tools are ready'; exit 0 }
 
 function Skia {
     $commit = (Select-String -Path (Join-Path $root 'tools/build_skia.sh') -Pattern '^COMMIT=(\w+)$').Matches[0].Groups[1].Value
