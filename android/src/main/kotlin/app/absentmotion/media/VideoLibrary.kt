@@ -120,18 +120,19 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
     private val installed = java.util.concurrent.ConcurrentHashMap<Long, PreviewVideoStamp>()
     @Volatile private var latest: Request? = null
     @Volatile private var paused = false
+    @Volatile private var background = false
     @Volatile private var closed = false
     @Volatile private var leadMs = 0.0
     private val holds = VideoHolds()
     private data class Request(
         val scene: Scene, val timeMs: Int, val playing: Boolean,
-        val smoothing: Smoothing = Smoothing(), val fps: Int = 0, val warm: Boolean = false,
+        val smoothing: Smoothing = Smoothing(), val fps: Int = 0, val warm: Boolean = false, val light: Boolean = false,
     ) { val born = System.nanoTime() }
 
     init {
         scope.launch {
             for (request in requests) lock.withLock {
-                if (paused || holds.held || request !== latest) return@withLock
+                if (paused || background || holds.held || request !== latest) return@withLock
                 if (proxiesFor !== request.scene.node || proxySettings != VideoProxies.settings.value) {
                     proxiesFor = request.scene.node
                     proxySettings = VideoProxies.settings.value
@@ -152,7 +153,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         val next = Request(scene, timeMs, playing, warm = true)
         if (latest == next) return
         latest = next
-        if (!paused) requests.trySend(next)
+        if (!paused && !background) requests.trySend(next)
     }
 
     @Volatile private var shown: Pair<Request, List<VideoSample>>? = null
@@ -199,11 +200,11 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
     }
 
     suspend fun <T> withExact(
-        scene: Scene, timeMs: Int, smoothing: Smoothing = Smoothing(), fps: Int = 0, draw: suspend () -> T,
+        scene: Scene, timeMs: Int, smoothing: Smoothing = Smoothing(), fps: Int = 0, light: Boolean = false, draw: suspend () -> T,
     ): T = lock.withLock {
         paused = true
         try {
-            val request = Request(scene, timeMs, false, smoothing, fps)
+            val request = Request(scene, timeMs, false, smoothing, fps, light = light)
             reconcile(request, pool = true)
             val wanted = visible(request)
             wanted.forEach { installed.remove(it.layer.id) }
@@ -213,8 +214,13 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             draw()
         } finally {
             paused = false
-            latest?.let { requests.trySend(it) }
+            if (!background) latest?.let { requests.trySend(it) }
         }
+    }
+
+    fun background(on: Boolean) {
+        background = on
+        if (!on) latest?.let { requests.trySend(it) }
     }
 
     fun previewReady(scene: Scene, timeMs: Int, playing: Boolean): Boolean =
@@ -463,11 +469,12 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             fun obsolete(): Boolean = obsolete(request, exact)
             fun abandoned(): Boolean = !exact && latest.let { now -> now == null || paused || stopped || visible(now).none { it.layer.id == id } }
             if (obsolete()) return null
-            if (!exact && proxyRevision != VideoProxies.revision.value) {
+            val light = !exact || request.light
+            if (light && proxyRevision != VideoProxies.revision.value) {
                 proxyRevision = VideoProxies.revision.value
                 proxy = VideoProxies.ready(context, uri, version)
             }
-            val wanted = if (exact) exactCopy ?: uri else proxy ?: uri
+            val wanted = if (light) proxy ?: uri else exactCopy ?: uri
             if (full && wanted == uri) return null
             if (request.playing) { sharp?.close(); sharp = null }
             if (!full && this.source != wanted) { decoder?.close(); decoder = null; publishedPts = null; publishedMix = null; publishedMosh = null; publishedSharp = false }

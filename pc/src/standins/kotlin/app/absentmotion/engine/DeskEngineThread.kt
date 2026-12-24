@@ -687,6 +687,9 @@ class EngineThread(private val background: Int, private val context: Context? = 
         } finally { captureLock.unlock() }
     }
 
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun backgroundFrames(document: Scene, accept: () -> Boolean, block: suspend (suspend (Int, Int, Int, Boolean) -> ByteArray?) -> Unit): Boolean = false
+
     private suspend fun <T> query(timeMs: Int, block: (NativeEngine) -> T): T = captureLock.withLock {
         withContext(dispatcher) { applyPending(timeMs); block(engine()) }
     }

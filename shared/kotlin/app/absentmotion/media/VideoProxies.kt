@@ -59,7 +59,9 @@ internal object ProxyRules {
     const val MAX_SHORT_SIDE = 1080
     const val MAX_SYNC_GAP_US = 2_000_000L
     const val SHORT_SIDE = 540
-    val SHORT_SIDES = listOf(360, 540, 720)
+    val SHORT_SIDES = listOf(360, 480, 540, 720)
+    val DEFAULT_SIDE = if (PlatformFeatures.desktop) SHORT_SIDE else 480
+    const val LIGHTER_FROM = 720
     const val MAX_TRIES = 3
     const val FRAMES_DIFFER = "frames differ"
 
@@ -149,7 +151,7 @@ object VideoProxies {
 
     fun used(context: Context): Boolean = prefs(context).getBoolean(USE, enabled(context))
 
-    fun shortSide(context: Context): Int = prefs(context).getInt(SIZE, ProxyRules.SHORT_SIDE).takeIf { it in ProxyRules.SHORT_SIDES } ?: ProxyRules.SHORT_SIDE
+    fun shortSide(context: Context): Int = prefs(context).getInt(SIZE, ProxyRules.DEFAULT_SIDE).takeIf { it in ProxyRules.SHORT_SIDES } ?: ProxyRules.DEFAULT_SIDE
 
     fun limitGb(context: Context): Int = prefs(context).getInt(LIMIT, LIMIT_GB).takeIf { it in LIMITS_GB } ?: LIMIT_GB
 
@@ -377,7 +379,7 @@ object VideoProxies {
         val resized = ProxyRules.SHORT_SIDES.filter { it != short }.mapNotNull { ProxyRules.key(uri, version, it) }.map { File(folder, "$it.mp4") }.filter { it.isFile }
         val info = sourceInfo(context, uri)
         val sdr by lazy { info.hdr && !PlatformFeatures.desktop && sdrFromHdr(context, uri) }
-        val lighter = !force && (!info.hdr || sdr) && min(info.width, info.height) >= ProxyRules.MAX_SHORT_SIDE && AppSettings.lighterPreview(context)
+        val lighter = !force && (!info.hdr || sdr) && min(info.width, info.height) >= (if (PlatformFeatures.desktop) ProxyRules.MAX_SHORT_SIDE else ProxyRules.LIGHTER_FROM) && AppSettings.lighterPreview(context)
         val always = force || lighter || resized.isNotEmpty() || synchronized(stateLock) { uri in backward }
         if (!PlatformFeatures.proxies || PlatformFeatures.desktop && info.hdr || !always && !ProxyRules.needed(info.width, info.height, VideoSources.syncGapUs(context, uri), info.hdr, sdr)) { synchronized(stateLock) { settled += uri }; return }
         if (reuseEarlier(context, File(folder, "${ProxyRules.earlierKey(uri, version)}.mp4"), done, info, short, always)) {

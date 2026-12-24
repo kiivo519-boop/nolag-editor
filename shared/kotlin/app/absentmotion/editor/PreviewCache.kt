@@ -107,7 +107,8 @@ fun flattenOnChecker(rgba: ByteArray, width: Int, height: Int, cell: Float): Boo
 }
 
 class FrameStore(val first: Int, val budget: Long, private val file: java.io.File? = null, val raw: Boolean = false) : java.io.Closeable {
-    private data class Record(val data: ByteArray?, val offset: Long, val size: Int)
+    private data class Record(val data: ByteArray?, val offset: Long, val size: Int, val room: Int = size)
+    private val holes = java.util.TreeMap<Int, ArrayDeque<Long>>()
     private val records = java.util.TreeMap<Int, Record>()
     private val disk = file?.let { java.io.RandomAccessFile(it, "rw").apply { setLength(0) } }
     private var end = 0L
@@ -126,25 +127,31 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
     @Synchronized fun put(index: Int, frame: ByteArray): Boolean {
         if (closed || index < first || bytes - (records[index]?.size ?: 0) + frame.size > budget) return false
         val target = disk
-        val offset = end
+        val hole = if (target == null) null else holes.ceilingKey(frame.size)
+        val room = hole ?: frame.size
+        val offset = hole?.let { size -> holes.getValue(size).let { free -> free.removeFirst().also { if (free.isEmpty()) holes.remove(size) } } } ?: end
         if (target != null) {
             try { target.seek(offset); target.write(frame) }
-            catch (_: java.io.IOException) { return false }
-            end += frame.size
+            catch (_: java.io.IOException) { free(offset, hole ?: 0); return false }
+            if (hole == null) end += frame.size
         }
-        bytes -= records[index]?.size ?: 0
-        records[index] = Record(if (target == null) frame else null, offset, frame.size)
+        records[index]?.let { bytes -= it.size; free(it) }
+        records[index] = Record(if (target == null) frame else null, offset, frame.size, room)
         bytes += frame.size
         count = records.size
         runsDirty = true
         return true
     }
 
+    private fun free(record: Record) = free(record.offset, if (disk == null) 0 else record.room)
+
+    private fun free(offset: Long, room: Int) { if (room > 0) holes.getOrPut(room) { ArrayDeque() }.addLast(offset) }
+
     @Synchronized fun removeWhere(remove: (Int) -> Boolean) {
         val iterator = records.entries.iterator()
         while (iterator.hasNext()) {
             val record = iterator.next()
-            if (remove(record.key)) { bytes -= record.value.size; iterator.remove() }
+            if (remove(record.key)) { bytes -= record.value.size; free(record.value); iterator.remove() }
         }
         count = records.size
         runsDirty = true
@@ -155,7 +162,7 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
         fun distance(f: Int) = if (f >= at) (f - at).toLong() else 2L * (at - f)
         val victim = if (distance(records.firstKey()) >= distance(records.lastKey())) records.firstKey() else records.lastKey()
         if (distance(victim) <= distance(frame)) return false
-        bytes -= records.remove(victim)!!.size
+        records.remove(victim)!!.let { bytes -= it.size; free(it) }
         count = records.size
         runsDirty = true
         return true
@@ -192,6 +199,7 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
         closed = true
         runCatching { disk?.close() }
         records.clear()
+        holes.clear()
         bytes = 0L
         count = 0
         runsDirty = true
@@ -199,6 +207,47 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
     }
 
     private fun <K, V> java.util.TreeMap<K, V>.lastKeyOrNull(): K? = if (isEmpty()) null else lastKey()
+}
+
+const val HEAVY_SIDE = 480
+
+fun heavyFrameSize(sceneWidth: Int, sceneHeight: Int, fit: Float): Pair<Int, Int> {
+    val (width, height) = cacheFrameSize(sceneWidth, sceneHeight, fit, 1)
+    val scale = minOf(1f, HEAVY_SIDE.toFloat() / minOf(width, height).coerceAtLeast(1))
+    return maxOf(1, (width * scale).roundToInt()) to maxOf(1, (height * scale).roundToInt())
+}
+
+internal class HeavyFrames(last: Int, at: Int, fps: Int, private val skip: Int = 4) {
+    private val end = last.coerceAtLeast(0)
+    private val from = at.coerceIn(0, end)
+    private val limitMs = (600.0 / fps.coerceAtLeast(1)).coerceAtMost(20.0)
+    private var next = from
+    private var light = -1
+    private var fill = -1
+    private var wrapped = false
+
+    fun next(): Int? {
+        if (next <= (if (wrapped) from - 1 else end)) return next
+        if (wrapped || from == 0) return null
+        wrapped = true
+        light = -1
+        fill = -1
+        next = 0
+        return 0
+    }
+
+    fun heavy(ms: Double): Boolean = ms > limitMs
+
+    fun done(frame: Int, heavy: Boolean) {
+        val stop = if (wrapped) from - 1 else end
+        next = when {
+            frame < fill -> frame + 1
+            heavy && light in 0 until frame - 1 -> { fill = frame; light + 1 }
+            heavy -> frame + 1
+            else -> if (frame < stop) minOf(frame + skip, stop) else frame + 1
+        }
+        light = if (heavy) -1 else frame
+    }
 }
 
 fun diskBudget(free: Long): Long = minOf(MAX_DISK_BUDGET, (free - DISK_RESERVE) / 4).coerceAtLeast(0L)
@@ -361,11 +410,13 @@ object PreviewCache {
     var checkerCell by globalState { mutableFloatStateOf(25f) }
     var automatic = false
         private set
+    val heavyOnly: Boolean get() = automatic && !PlatformFeatures.desktop
+    private val light = java.util.BitSet()
     private var preparedCell = 0f
     private var slowUntilNs = 0L
     @Volatile private var interactionNs = 0L
     fun interaction() { interactionNs = System.nanoTime() }
-    val idleMs: Long get() = if (PlatformFeatures.desktop) 1_000L else 2_000L
+    val idleMs: Long get() = if (PlatformFeatures.desktop) 1_000L else 700L
     fun idle(): Boolean = System.nanoTime() - interactionNs >= idleMs * 1_000_000L
 
     suspend fun follow(next: CacheKey) {
@@ -375,6 +426,7 @@ object PreviewCache {
         currentCoroutineContext().ensureActive()
         if (key !== previous) return
         store?.removeWhere { frame -> dirty.any { frame in it } || frame > next.scene.lastFrame }
+        dirty.forEach { light.clear(it.first.coerceAtLeast(0), it.last.coerceAtLeast(0) + 1) }
         if (dirty.isNotEmpty()) player?.drop()
         key = next
         revise(force = true)
@@ -385,16 +437,16 @@ object PreviewCache {
         val next = keyOf(state)
         val at = state.frame
         val cell = checkerCell
-        val (width, height) = cacheFrameSize(next.scene.width, next.scene.height, fit, next.divisor)
+        val raw = PlatformFeatures.desktop
+        val (width, height) = if (raw) cacheFrameSize(next.scene.width, next.scene.height, fit, next.divisor) else heavyFrameSize(next.scene.width, next.scene.height, fit)
         val previous = key
         if (!automatic || previous == null || previous.copy(scene = next.scene) != next || player?.width != width || player?.height != height || preparedCell != cell) {
             if (!automatic && previous == next && phase == Phase.Ready) return
             clear()
             val manager = context.applicationContext.getSystemService(ActivityManager::class.java)
-            val raw = PlatformFeatures.desktop
             val budget = if (raw) rawStoreBudget(Runtime.getRuntime().maxMemory(), ActivityManager.MemoryInfo().also { manager?.getMemoryInfo(it) }.totalMem)
                 else storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, Tier.compatible), width, height)
-            store = FrameStore(0, budget, raw = raw)
+            store = (if (raw) null else heavyStore(context.applicationContext, budget)) ?: FrameStore(0, budget, raw = raw)
             player = FramePlayer(store!!, width, height)
             automatic = true
             preparedCell = cell
@@ -405,6 +457,7 @@ object PreviewCache {
         fun current() = generation == mine && accept() && key == next && state.engine.mediaRevision.value == next.resources
         if (!current() || System.nanoTime() < slowUntilNs) return
         val built = store ?: return
+        if (!raw) return prepareHeavy(state, next, at, width, height, cell, built, ::current)
         val encoder = if (built.raw) null else try { Encoder(width, height) } catch (_: OutOfMemoryError) {
             slowUntilNs = System.nanoTime() + 30_000_000_000L
             return
@@ -452,6 +505,80 @@ object PreviewCache {
             Log.w(TAG, "automatic preview preparation failed", e)
             slowUntilNs = System.nanoTime() + 10_000_000_000L
         } finally { encoder?.bitmap?.recycle() }
+    }
+
+    private suspend fun heavyStore(context: Context, memory: Long): FrameStore? = withContext(Dispatchers.IO) {
+        val folder = context.cacheDir
+        val room = runCatching { diskBudget(folder.usableSpace) }.getOrDefault(0L)
+        if (room <= memory) return@withContext null
+        folder.listFiles { f -> f.name.startsWith(CACHE_PREFIX) }?.forEach { it.delete() }
+        runCatching { FrameStore(0, room, java.io.File(folder, CACHE_PREFIX + System.nanoTime() + ".bin")) }.getOrNull()
+    }
+
+    private suspend fun prepareHeavy(state: EditorState, next: CacheKey, at: Int, width: Int, height: Int, cell: Float, built: FrameStore, current: () -> Boolean) {
+        val plan = HeavyFrames(next.scene.lastFrame, at, next.scene.fps)
+        fun toDraw(): Int? {
+            while (true) {
+                val frame = plan.next() ?: return null
+                if (frame in built) plan.done(frame, true) else if (light[frame]) plan.done(frame, false) else return frame
+            }
+        }
+        if (toDraw() == null) return
+        while (app.absentmotion.media.VideoProxies.progress.value.isNotEmpty()) {
+            if (!current()) return
+            delay(200)
+        }
+        val encoder = try { Encoder(width, height) } catch (_: OutOfMemoryError) {
+            slowUntilNs = System.nanoTime() + 30_000_000_000L
+            return
+        }
+        var frames = 0
+        var failures = 0
+        var full = false
+        val started = System.nanoTime()
+        try {
+            state.engine.backgroundFrames(next.scene, current) { draw ->
+                while (current()) {
+                    val frame = toDraw() ?: break
+                    if (!heapRoom(width.toLong() * height * 12)) break
+                    val began = System.nanoTime()
+                    val pixels = try { draw(next.scene.frameStart(frame), width, height, next.accurateBlur) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                        Log.w(TAG, "frame $frame is not ready for the preview", e)
+                        null
+                    }
+                    val elapsed = System.nanoTime() - began
+                    if (pixels == null) {
+                        if (++failures >= 5) break
+                        plan.done(frame, true)
+                        continue
+                    }
+                    failures = 0
+                    frames++
+                    val heavy = plan.heavy(elapsed / 1e6)
+                    if (heavy) {
+                        val stored = withContext(Dispatchers.Default) { encoder.encode(pixels, cell) } ?: break
+                        if (key != next || store !== built) break
+                        while (!built.put(frame, stored)) if (!built.evictFarther(at, frame)) { full = true; break }
+                        if (full) break
+                        revise()
+                    } else if (key == next) light.set(frame)
+                    plan.done(frame, heavy)
+                    delay((elapsed / 10_000_000).coerceIn(2L, 20L))
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: OutOfMemoryError) {
+            slowUntilNs = System.nanoTime() + 30_000_000_000L
+        } catch (e: Exception) {
+            Log.w(TAG, "background preview failed", e)
+            slowUntilNs = System.nanoTime() + 10_000_000_000L
+        } finally {
+            encoder.bitmap.recycle()
+            revise(force = true)
+            if (frames > 0) Log.i(TAG, "background drawn=%d kept=%d size=%dx%d bytes=%d ms=%d done=%b full=%b".format(
+                frames, built.count, width, height, built.bytes, (System.nanoTime() - started) / 1_000_000, plan.next() == null, full))
+        }
     }
 
     val first: Int get() = store?.first ?: 0
@@ -668,6 +795,7 @@ object PreviewCache {
         phase = Phase.Empty
         progress = 0f
         automatic = false
+        light.clear()
         slowUntilNs = 0L
         revise(force = true)
     }

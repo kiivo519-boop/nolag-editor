@@ -2508,6 +2508,7 @@
     <string name="settings_lighter_preview">Lighter preview for this computer</string>
     <string name="settings_proxy_size">Proxy size</string>
     <string name="settings_proxy_360" translatable="false">360p</string>
+    <string name="settings_proxy_480" translatable="false">480p</string>
     <string name="settings_proxy_540" translatable="false">540p</string>
     <string name="settings_proxy_720" translatable="false">720p</string>
     <string name="settings_proxy_limit">Proxy storage limit</string>

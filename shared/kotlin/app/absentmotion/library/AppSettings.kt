@@ -135,7 +135,11 @@ class AppSettings(private val context: Context) {
     val quickerWhileMoving: Boolean get() = previewQualityState == null && lighterPreview && app.absentmotion.platform.PlatformFeatures.desktop
 
     var previewQuality: PreviewQuality
-        get() = previewQualityState ?: if (lighterPreview && app.absentmotion.platform.PlatformFeatures.desktop) PreviewQuality.Half else PreviewQuality.Full
+        get() = previewQualityState ?: when {
+            !app.absentmotion.platform.PlatformFeatures.desktop -> PreviewQuality.Auto
+            lighterPreview -> PreviewQuality.Half
+            else -> PreviewQuality.Full
+        }
         set(value) { previewQualityState = value; prefs.edit().putString("previewQuality", value.name).apply() }
 
     var defaultLayerDuration: Int
@@ -394,7 +398,7 @@ class AppSettings(private val context: Context) {
             app.absentmotion.media.VideoProxies.settingChanged()
         }
 
-    private var proxySizeState by mutableIntStateOf(prefs.getInt(app.absentmotion.media.VideoProxies.SIZE, app.absentmotion.media.ProxyRules.SHORT_SIDE))
+    private var proxySizeState by mutableIntStateOf(app.absentmotion.media.VideoProxies.shortSide(context))
 
     var proxySize: Int
         get() = proxySizeState
@@ -422,7 +426,7 @@ class AppSettings(private val context: Context) {
         set(value) { fullMotionBlurState = value; prefs.edit().putBoolean("fullMotionBlur", value).apply() }
 
     var backgroundPreview: Boolean
-        get() = backgroundPreviewState ?: !lighterPreview
+        get() = backgroundPreviewState ?: (!app.absentmotion.platform.PlatformFeatures.desktop || !lighterPreview)
         set(value) { backgroundPreviewState = value; prefs.edit().putBoolean("backgroundPreview", value).apply() }
 
     private var highDetailModelsState by mutableStateOf(prefs.getBoolean("highDetailModels", false).also(::useModelDetail))

@@ -1,0 +1,37 @@
+name: check
+
+on:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: Gradle test filters, separated by spaces
+        default: 'app.absentmotion.editor.* app.absentmotion.media.* app.absentmotion.effects.*'
+  push:
+    branches: ['work/**']
+
+jobs:
+  kotlin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Android SDK packages
+        run: |
+          set +o pipefail
+          M="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$M" --licenses > /dev/null
+          "$M" "platforms;android-37.0" "build-tools;37.0.0" | tail -1
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Compile and test
+        env:
+          TESTS: ${{ inputs.tests || 'app.absentmotion.editor.* app.absentmotion.media.* app.absentmotion.effects.*' }}
+        run: |
+          set -f
+          args=""; for t in $TESTS; do args="$args --tests $t"; done
+          ./gradlew --no-daemon :app:testFossDebugUnitTest $args

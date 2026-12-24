@@ -13,6 +13,64 @@ import org.junit.Test
 class PreviewCacheTest {
     private val mib = 1L shl 20
 
+    private fun walk(last: Int, at: Int, fps: Int = 30, cost: (Int) -> Double): Pair<List<Int>, Set<Int>> {
+        val plan = HeavyFrames(last, at, fps)
+        val drawn = ArrayList<Int>()
+        val kept = sortedSetOf<Int>()
+        while (true) {
+            val frame = plan.next() ?: break
+            if (frame in kept) { plan.done(frame, true); continue }
+            drawn += frame
+            val heavy = plan.heavy(cost(frame))
+            if (heavy) kept += frame
+            plan.done(frame, heavy)
+            assertTrue("does not end", drawn.size <= 4 * (last + 1))
+        }
+        return drawn to kept
+    }
+
+    @Test fun everyFrameOfAHeavyProjectIsPreparedFromThePlayheadOnAndThenFromTheStart() {
+        val (drawn, kept) = walk(99, 40) { 80.0 }
+        assertEquals((40..99).toList() + (0..39), drawn)
+        assertEquals((0..99).toSet(), kept)
+    }
+
+    @Test fun aLightProjectIsOnlySampled() {
+        val (drawn, kept) = walk(299, 0) { 5.0 }
+        assertTrue(kept.isEmpty())
+        assertTrue(drawn.size <= 76)
+        assertEquals(299, drawn.last())
+    }
+
+    @Test fun aHeavyPartIsPreparedFromItsFirstFrame() {
+        val (_, kept) = walk(299, 0) { if (it in 100..161) 60.0 else 5.0 }
+        assertEquals((100..161).toSet(), kept)
+        val (_, around) = walk(299, 130) { if (it in 100..161) 60.0 else 5.0 }
+        assertEquals((100..161).toSet(), around)
+    }
+
+    @Test fun preparedFramesAreFourHundredEightyLinesAtMost() {
+        assertEquals(480 to 853, heavyFrameSize(1080, 1920, 1f))
+        assertEquals(853 to 480, heavyFrameSize(1920, 1080, 1f))
+        assertEquals(360 to 640, heavyFrameSize(1080, 1920, 1f / 3))
+        assertEquals(480 to 480, heavyFrameSize(1080, 1080, 0.6f))
+    }
+
+    @Test fun theDiskStoreUsesFreedRoomAgain() {
+        val file = java.io.File.createTempFile("frames", ".bin")
+        FrameStore(0, 1 shl 20, file).use { store ->
+            for (i in 0 until 20) assertTrue(store.put(i, ByteArray(100) { i.toByte() }))
+            val full = file.length()
+            repeat(5) { round ->
+                store.removeWhere { it in 5..14 }
+                for (i in 5..14) assertTrue(store.put(i, ByteArray(90) { (i + round).toByte() }))
+            }
+            assertEquals(full, file.length())
+            for (i in 0..4) assertArrayEquals(ByteArray(100) { i.toByte() }, store[i])
+            for (i in 5..14) assertArrayEquals(ByteArray(90) { (i + 4).toByte() }, store[i])
+        }
+    }
+
     @Test fun theBudgetIsAShareOfTheMemoryClassWithAHardCap() {
         assertEquals(256 * mib * 15 / 100, previewCacheBudget(256, lowRam = false, compatible = false))
         assertEquals(256 * mib * 12 / 100, previewCacheBudget(256, lowRam = false, compatible = true))

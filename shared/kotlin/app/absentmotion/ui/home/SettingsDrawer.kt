@@ -468,7 +468,7 @@ internal fun PreviewCopyRows(settings: AppSettings) {
     SwitchRow(stringResource(R.string.settings_auto_proxies), settings.previewCopies, enabled = true) { settings.previewCopies = it }
     Divider(16.dp)
     ChoicesBlock(R.string.settings_proxy_size) {
-        Choices(listOf(R.string.settings_proxy_360, R.string.settings_proxy_540, R.string.settings_proxy_720), ProxyRules.SHORT_SIDES.indexOf(settings.proxySize)) {
+        Choices(listOf(R.string.settings_proxy_360, R.string.settings_proxy_480, R.string.settings_proxy_540, R.string.settings_proxy_720), ProxyRules.SHORT_SIDES.indexOf(settings.proxySize)) {
             settings.proxySize = ProxyRules.SHORT_SIDES[it]
         }
     }

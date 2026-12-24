@@ -837,6 +837,43 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         }
     }
 
+    suspend fun backgroundFrames(document: Scene, accept: () -> Boolean, block: suspend (suspend (Int, Int, Int, Boolean) -> ByteArray?) -> Unit): Boolean {
+        ensureEffects()
+        if (closed || playing || mediaJob?.isActive == true || fontJob?.isActive == true || effectJob?.isActive == true || !accept() || !captureLock.tryLock()) return false
+        try {
+            val started = withContext(dispatcher) {
+                if (closed || capturing || playing || target == 0L || mediaScene != document || !accept()) return@withContext false
+                applyPending()
+                capturing = true
+                true
+            }
+            if (!started) return false
+            try {
+                videos?.background(true)
+                block { timeMs, width, height, accurateBlur ->
+                    suspend fun draw(): ByteArray? = withContext(dispatcher) {
+                        if (closed) return@withContext null
+                        prepareTextTime(timeMs)
+                        val began = System.nanoTime()
+                        engine().previewStill(timeMs.toDouble(), width, height, accurateBlur).also { lastStillMs = (System.nanoTime() - began) / 1e6 }
+                    }
+                    if (videos != null) videos.withExact(document, timeMs, light = true) { draw() } else draw()
+                }
+            } finally {
+                withContext(NonCancellable + dispatcher) {
+                    droppedVideoWhileCapturing = false
+                    capturing = false
+                    if (!closed) prepareTextTime(requestedView?.timeMs ?: 0)
+                }
+                videos?.background(false)
+                requestRender()
+            }
+            return true
+        } finally {
+            captureLock.unlock()
+        }
+    }
+
     suspend fun layerQuad(layerId: Long, timeMs: Int): FloatArray? = captureLock.withLock {
         withContext(dispatcher) {
             applyPending()

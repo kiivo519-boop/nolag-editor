@@ -176,7 +176,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
         }
     }
     val auto = state.settings.previewQuality == PreviewQuality.Auto
-    var autoDivisor by remember { mutableIntStateOf(1) }
+    var autoDivisor by remember { mutableIntStateOf(if (state.settings.lighterPreview) PreviewQuality.Half.divisor else 1) }
     var autoSettled by remember { mutableStateOf(true) }
     LaunchedEffect(auto) {
         if (!auto) return@LaunchedEffect
@@ -191,13 +191,17 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
             val budget = (1000.0 / state.scene.fps.coerceAtLeast(1)).coerceAtMost(33.4) * (if (state.playing) 1.5 else 2.5)
             val last = state.engine.lastRenderMs
             if (last > budget) { slow++; quick = 0 } else if (last * 3 < budget) { quick++; slow = 0 } else { slow = 0; quick = 0 }
-            if (slow >= 2 && autoDivisor < PreviewQuality.Quarter.divisor) { autoDivisor *= 2; slow = 0 }
+            val far = last > budget * 2.5
+            if ((far || slow >= 2) && autoDivisor < PreviewQuality.Quarter.divisor) {
+                autoDivisor = if (far) PreviewQuality.Quarter.divisor else autoDivisor * 2
+                slow = 0
+            }
             if (quick >= 6 && autoDivisor > 1) { autoDivisor /= 2; quick = 0 }
         }
     }
     LaunchedEffect(auto) {
         if (!auto) return@LaunchedEffect
-        snapshotFlow { Triple(state.timeMs, state.playing, gesture) }.collectLatest { (_, playing, moving) ->
+        snapshotFlow { Triple(state.timeMs to state.scene.node, state.playing, gesture) }.collectLatest { (_, playing, moving) ->
             autoSettled = false
             if (!playing && moving == IDLE) { kotlinx.coroutines.delay(300); autoSettled = true }
         }
@@ -238,7 +242,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
         accurateBlur = state.settings.fullMotionBlur || blurSettled, surfaceWidth = size.width,
     ) else null
     val cacheMatch by remember(state, mediaRevision) { derivedStateOf { cacheMatches(state, mediaRevision) } }
-    val cacheUsable = cacheMatch && app.absentmotion.editor.cacheFrameSize(scene.width, scene.height, scale, divisor).first <= (PreviewCache.player?.width ?: 0) * 1.25f
+    val cacheUsable = cacheMatch && app.absentmotion.editor.(PreviewCache.heavyOnly || app.absentmotion.editor.cacheFrameSize(scene.width, scene.height, scale, divisor).first <= (PreviewCache.player?.width ?: 0) * 1.25f)
     val usable = rememberUpdatedState(cacheUsable)
     val cachedPlaying = remember(state) { derivedStateOf { usable.value && state.playing && PreviewCache.covers(state.frame) } }
     val live = remember { LiveHandoff() }
