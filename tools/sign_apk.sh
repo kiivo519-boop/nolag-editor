@@ -1,26 +1,17 @@
-#!/bin/sh
+#!/bin/bash
+# Signs an APK with the owner's private key, if this build has its secret, and hands over from the public test key:
+# a phone with a test build takes the new one as an update and keeps its projects, and takes no test build after it.
 set -e
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-UNSIGNED="$1"
-OUT="$2"
-if [ ! -f "$UNSIGNED" ] || [ -z "$OUT" ]; then
-    echo "usage: tools/sign_apk.sh unsigned.apk signed.apk" >&2
-    exit 2
-fi
-KEYS="$ROOT/signing.properties"
-prop() { sed -n "s/^$1=//p" "$KEYS"; }
-. "$ROOT/tools/env.sh"
-SDK="${SDK_ROOT:-${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}}"
-BT="$SDK/build-tools/37.0.0"
-[ -x "$BT/apksigner" ] || { echo "sign_apk: Android build-tools 37.0.0 is required" >&2; exit 1; }
-PW="$(mktemp)"
-trap 'rm -f "$PW"' EXIT
-chmod 600 "$PW"
-{ prop storePassword; prop keyPassword; } > "$PW"
-STORE="$(prop storeFile)"
-case "$STORE" in /*) ;; *) STORE="$ROOT/$STORE" ;; esac
-"$BT/apksigner" sign --ks "$STORE" --ks-key-alias "$(prop keyAlias)" \
-    --ks-pass "file:$PW" --key-pass "file:$PW" \
-    --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
-    --alignment-preserved true --out "$OUT" "$UNSIGNED"
-python3 "$ROOT/tools/apk_check.py" "$OUT"
+apk=$1
+[ -n "$SIGN_SECRET" ] || { echo "no private key: the APK keeps the test key"; exit 0; }
+here=$(cd "$(dirname "$0")/.." && pwd)
+tool=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+keys=$(mktemp -d)
+trap 'rm -rf "$keys"' EXIT
+python3 "$here/tools/private_key.py" "$keys"
+old=(--ks "$here/signing/test.jks" --ks-key-alias test --ks-pass pass:testbuild --key-pass pass:testbuild)
+new=(--key "$keys/key.pk8" --cert "$keys/cert.der")
+"$tool" rotate --out "$keys/lineage" --old-signer "${old[@]}" --new-signer "${new[@]}"
+"$tool" sign --min-sdk-version 33 --rotation-min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
+  --lineage "$keys/lineage" "${old[@]}" --next-signer "${new[@]}" "$apk"
+"$tool" verify --min-sdk-version 33 --print-certs "$apk"

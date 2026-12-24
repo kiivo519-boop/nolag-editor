@@ -1,0 +1,52 @@
+name: key check
+
+# Hands an installed app over from the test key to a private one, made up for this run, and looks at whether it keeps its files.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: A commit whose emulator build the speed test has kept
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: bench-apk-${{ inputs.commit }}
+          fail-on-cache-miss: true
+      - name: Update over the test build
+        run: |
+          set +e +o pipefail
+          B=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); echo "$B"
+          mv out/*.apk old.apk
+          "$B/apksigner" sign --min-sdk-version 33 --ks signing/test.jks --ks-key-alias test --ks-pass pass:testbuild --key-pass pass:testbuild old.apk
+          cp old.apk new.apk
+          export SIGN_SECRET=$(head -c 60 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)
+          echo "SIGN:"; tools/sign_apk.sh "$PWD/new.apk"; echo "signed: $?"
+          cp old.apk again.apk; tools/sign_apk.sh "$PWD/again.apk" | grep SHA-256
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          tools/sdk_install.sh "platform-tools" "emulator" "system-images;android-34;default;x86_64"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n t -k "system-images;android-34;default;x86_64" > /dev/null
+          emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          timeout 240 adb wait-for-device
+          for i in $(seq 60); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+          echo "THE TEST BUILD:"; adb install old.apk
+          P=$(adb shell pm list packages | tr -d '\r' | grep -iE "motion|nolag" | head -1 | cut -d: -f2); echo "$P"
+          adb shell "run-as $P sh -c 'mkdir -p files/projects; echo kept > files/projects/mark.txt'"
+          echo "THE PRIVATE KEY OVER IT:"; adb install -r new.apk
+          echo "ITS FILE:"; adb shell run-as "$P" cat files/projects/mark.txt
+          echo "THE SAME KEY AGAIN:"; adb install -r again.apk
+          echo "THE TEST KEY AFTER THAT (must be refused):"; adb install -r old.apk
+          adb shell run-as "$P" cat files/projects/mark.txt
+          exit 0
