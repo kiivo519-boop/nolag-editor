@@ -27,8 +27,15 @@ def put(path, name):
         sys.exit("cannot give the app %s: %s" % (name, size))
 
 
+def added(name):
+    """An effect as the app adds it: a parameter that means something else when it is missing is written out."""
+    params = json.loads((Path(__file__).resolve().parent.parent / "shared/assets/effects" / (name + ".json")).read_text())["params"]
+    values = "".join('<property name="%s" type="float" value="%s"/>' % (p["id"], float(p["default"])) for p in params if "legacyDefault" in p)
+    return '<effect id="absent.%s">%s</effect>' % (name, values)
+
+
 def scene(stack, name, size):
-    effects = "".join('<effect id="absent.%s"/>' % e for e in STACKS[stack])
+    effects = "".join(added(e) for e in STACKS[stack])
     layer = video_layer(0, name, *size).replace("</shape>", effects + "</shape>").replace("480,270", "1080,1920").replace(perf_bench.DEVICE_DIR, DEVICE_DIR)
     media = '<media uri="file://%s/%s" type="video/mp4" width="%d" height="%d" duration="%d" fps="30"/>' % (DEVICE_DIR, name, *size, SECONDS * 1000000)
     return ('<scene title="%s" width="1080" height="1920" fps="30" totalTime="%d" bgcolor="#ff000000">%s%s</scene>' % (stack, SECONDS * 1000, media, layer))

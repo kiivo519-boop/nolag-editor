@@ -4,7 +4,7 @@ import sys
 import time
 from pathlib import Path
 
-from heavy_bench import DEVICE_DIR, put
+from heavy_bench import DEVICE_DIR, added, put
 from perf_bench import PKG, adb
 
 HERE = Path(__file__).resolve().parent / "fork_effects"
@@ -53,7 +53,7 @@ def times(out):
     lines = []
     for name, tags in (("glow", ["deepglow"]), ("shake", ["autoshake"]), ("both", ["deepglow", "autoshake"])):
         xml = out / ("time-%s.xml" % name)
-        xml.write_text(scene("deepglow", "full.png").replace('<effect id="absent.deepglow"/>', "".join('<effect id="absent.%s"/>' % t for t in tags)))
+        xml.write_text(scene("deepglow", "full.png").replace('<effect id="absent.deepglow"/>', "".join(added(t) for t in tags)))
         put(xml, xml.name)
         for width in (1080, 480, 480):
             lines.append("%s/%s 10 time-%s-%d %d" % (DEVICE_DIR, xml.name, name, width, width))
