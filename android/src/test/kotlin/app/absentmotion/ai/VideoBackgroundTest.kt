@@ -254,7 +254,7 @@ class VideoBackgroundTest {
         val catalog = EffectCatalog.parse { File("../shared/assets/effects", it).inputStream() }
         val expected = catalog.definitions.filter { it.category in setOf("move", "distort", "repeat", "3d") }.map { it.id }.toSet() +
             setOf("echo", "timeslice", "parenthelper", "shutterblur", "magnifybackground").map { "absent.$it" } -
-            setOf("beatzoom", "beatshake", "beatrotate", "beatglitch", "vhs", "datamosh", "pixelate").map { "absent.$it" }.toSet()
+            setOf("beatzoom", "beatshake", "beatrotate", "beatglitch", "vhs", "datamosh", "pixelate", "schizomax", "breakcore").map { "absent.$it" }.toSet()
         assertEquals(expected, MatteFollowedEffects)
     }
 

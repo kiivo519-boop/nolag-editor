@@ -209,10 +209,11 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
     }
 }
 
-internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "report", "discord", "crash")
+private val ForeignLinks = if (app.absentmotion.Fork.ON) setOf("report", "discord") else emptySet()
+internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "report", "discord", "crash") - ForeignLinks
 internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")
 
-internal fun quickSettings(saved: List<String>?): List<String> = saved?.let { (listOf("app") + it.map(String::trim)).filter { id -> id in QuickAll }.distinct() }.let { ids -> (ids ?: QuickDefault).filterNot { app.absentmotion.Fork.ON && (it == "report" || it == "discord") } }
+internal fun quickSettings(saved: List<String>?): List<String> = saved?.let { (listOf("app") + it.map(String::trim)).filter { id -> id in QuickAll }.distinct() } ?: QuickDefault
 
 @Composable
 internal fun quickLabel(id: String): String = when (id) {

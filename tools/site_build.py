@@ -186,13 +186,21 @@ class Page:
         self.summary = meta.get("summary", "")
 
 
+def fork_english():
+    """The fork's own effects in English, for the languages they are not translated into yet."""
+    names = ("schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack")
+    return {e["id"]: {"name": e["name"], "description": e["description"],
+                      "params": {p["id"]: {"label": p["label"], "options": p.get("options")} for p in e["params"]}}
+            for e in load_effects() if e["id"] in names}
+
+
 class Locale:
     def __init__(self, tag, data, names):
         self.tag = tag
         self.pages = data.get("pages", {})
         self.effect_md = data.get("effects", {})
         self.chrome = data.get("chrome", {})
-        self.fx = names.get("effects", {})
+        self.fx = dict(fork_english(), **names.get("effects", {}))
         self.categories = names.get("categories", {})
 
 

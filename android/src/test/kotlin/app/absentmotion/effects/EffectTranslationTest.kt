@@ -13,6 +13,10 @@ class EffectTranslationTest {
     private val english = EffectCatalog.parse { File(pack, it).inputStream() }
     private fun shape(c: EffectCatalog) = c.definitions.map { d -> Triple(d.id, d.category, d.params.map { Triple(it.id, it.default, it.options.size) }) }
 
+    /** The fork's own effects have Russian and Ukrainian names; other languages show their English ones, as [missingTranslationsFallBackToEnglish] checks. */
+    private val forkEffects = setOf("schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack")
+    private val forkLanguages = setOf("ru", "uk")
+
     @Test fun helpPagesAreNamedAfterTheEnglishName() {
         val hindi = english.translated(JSONObject(File(pack, "i18n/hi.json").readText()))
         val backdrop = english.definitions.first { it.key == "backdrop" }
@@ -36,6 +40,7 @@ class EffectTranslationTest {
                 if (!present) missing += what
             }
             for (e in english.definitions) {
+                if (e.key in forkEffects && language.tag !in forkLanguages) continue
                 val t = effects.optJSONObject(e.key)
                 need(t?.optString("name").orEmpty().isNotBlank(), "${e.key} name")
                 if (e.description.isNotBlank()) need(t?.optString("description").orEmpty().isNotBlank(), "${e.key} description")
