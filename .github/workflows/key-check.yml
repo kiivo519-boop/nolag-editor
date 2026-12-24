@@ -11,6 +11,10 @@ on:
       new:
         description: Commit of the newer build, this one if left empty
         default: ''
+      account:
+        description: Both builds have the owner's key, and the phone is signed in before the update
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -106,13 +110,17 @@ jobs:
       - run: mv out/*.apk apk/new.apk
       - name: Sign them as the published ones are
         env:
+          ACCOUNT: ${{ inputs.account }}
           SIGN_SECRET: ${{ secrets.SIGN_SECRET }}
         run: |
           [ -n "$SIGN_SECRET" ] || { echo "no SIGN_SECRET"; exit 1; }
           B=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$B/apksigner" sign --min-sdk-version 33 --ks signing/test.jks --ks-key-alias test --ks-pass pass:testbuild --key-pass pass:testbuild apk/old.apk
+          if [ "$ACCOUNT" = true ]; then tools/sign_apk.sh "$PWD/apk/old.apk"
+          else "$B/apksigner" sign --min-sdk-version 33 --ks signing/test.jks --ks-key-alias test --ks-pass pass:testbuild --key-pass pass:testbuild apk/old.apk; fi
           tools/sign_apk.sh "$PWD/apk/new.apk"
       - name: Update over the test build
+        env:
+          ACCOUNT: ${{ inputs.account }}
         run: |
           set +e +o pipefail
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
@@ -128,21 +136,6 @@ jobs:
           P=app.nolag.editor; mkdir -p shots
           open() { adb shell am force-stop $P; adb shell am start -n $P/app.absentmotion.MainActivity --es onboarding done > /dev/null; sleep 25; adb exec-out screencap -p > shots/$1.png; }
           version() { adb shell dumpsys package $P | grep -E "versionName|firstInstallTime|lastUpdateTime" | tr -s ' ' | tr '\n' ' '; echo; }
-          echo "THE OLD BUILD:"; adb install apk/old.apk; version
-          open old-empty
-          cat > project.xml <<'X'
-          <scene title="Kept project" width="1080" height="1920" fps="30" totalTime="3000" bgcolor="#ff202028"><shape id="1" label="box" startTime="0" endTime="2999" s=".rect" fillColor="#ffff5566"><transform><location value="540,960,0"/></transform><property name="size" type="vec2" value="430,430"/></shape></scene>
-          X
-          adb push project.xml /data/local/tmp/p.xml > /dev/null; adb shell chmod 644 /data/local/tmp/p.xml
-          adb shell "run-as $P sh -c 'mkdir -p files/projects && cp /data/local/tmp/p.xml files/projects/11111111-2222-3333-4444-555555555555.xml'"
-          open old-project
-          list() { adb shell run-as $P find files/projects files/settings* shared_prefs -type f -exec md5sum {} + 2>/dev/null | tr -d '\r' | sort -k2; }
-          list > before.txt; cat before.txt
-          echo "THE NEW ONE OVER IT:"; adb install -r apk/new.apk; version
-          list > after.txt; echo "the files are the same right after: $(diff before.txt after.txt > /dev/null && echo yes || echo NO)"
-          open new-project; echo "running: $(adb shell pidof $P)"
-          grep projects before.txt | cut -d' ' -f3 | while read f; do echo "still there: $(adb shell run-as $P ls "$f" < /dev/null)"; done
-          # The way to the sign-in, up to Google's own page in the browser: nobody signs in here.
           shot() { adb exec-out screencap -p > shots/$1.png; }
           tap() {
             adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb shell cat /sdcard/u.xml > u.xml
@@ -155,6 +148,38 @@ jobs:
           " "$1")
             echo "tap $1: ${at:-not there}"; [ -n "$at" ] && adb shell input tap $at && sleep ${2:-4}
           }
+          pictures() { for f in shots/*.png; do echo "SHOT $f"; ffmpeg -v error -y -i $f -vf scale=360:-2 -q:v 5 /tmp/s.jpg && base64 -w0 /tmp/s.jpg; echo; done; }
+          signed() {
+            adb shell am force-stop $P; adb shell am start -n $P/app.absentmotion.MainActivity --es onboarding done > /dev/null; sleep 25
+            tap "Not now"; tap "Settings"; tap "Advanced settings"
+            tap "Google Drive" || { adb shell input swipe 500 1800 500 600; sleep 2; tap "Google Drive"; }; shot $1
+            adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; echo "$1: the account is shown: $(adb shell cat /sdcard/u.xml | grep -c kept@example.com), asked to sign in: $(adb shell cat /sdcard/u.xml | grep -ci 'sign in with google')"
+          }
+          echo "THE OLD BUILD:"; adb install apk/old.apk; version
+          open old-empty
+          cat > project.xml <<'X'
+          <scene title="Kept project" width="1080" height="1920" fps="30" totalTime="3000" bgcolor="#ff202028"><shape id="1" label="box" startTime="0" endTime="2999" s=".rect" fillColor="#ffff5566"><transform><location value="540,960,0"/></transform><property name="size" type="vec2" value="430,430"/></shape></scene>
+          X
+          adb push project.xml /data/local/tmp/p.xml > /dev/null; adb shell chmod 644 /data/local/tmp/p.xml
+          adb shell "run-as $P sh -c 'mkdir -p files/projects && cp /data/local/tmp/p.xml files/projects/11111111-2222-3333-4444-555555555555.xml'"
+          open old-project
+          list() { adb shell run-as $P find files/projects files/settings* shared_prefs -type f -exec md5sum {} + 2>/dev/null | tr -d '\r' | sort -k2; }
+          if [ "$ACCOUNT" = true ]; then
+            # Without a network, or Google would say that this made-up account is not one of its own.
+            adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P
+            echo '{"refresh":"made-up","email":"kept@example.com"}' > account.json; adb push account.json /data/local/tmp/a.json > /dev/null; adb shell chmod 644 /data/local/tmp/a.json
+            adb shell "run-as $P sh -c 'mkdir -p files/cloud && cp /data/local/tmp/a.json files/cloud/account.json'"
+            signed before; adb shell run-as $P md5sum files/cloud/account.json
+            echo "THE NEW ONE OVER IT:"; adb install -r apk/new.apk; version
+            adb shell run-as $P md5sum files/cloud/account.json; signed after; adb shell run-as $P md5sum files/cloud/account.json
+            adb shell run-as $P ls files/projects; adb logcat -d -s AndroidRuntime:E | tail; pictures; exit 0
+          fi
+          list > before.txt; cat before.txt
+          echo "THE NEW ONE OVER IT:"; adb install -r apk/new.apk; version
+          list > after.txt; echo "the files are the same right after: $(diff before.txt after.txt > /dev/null && echo yes || echo NO)"
+          open new-project; echo "running: $(adb shell pidof $P)"
+          grep projects before.txt | cut -d' ' -f3 | while read f; do echo "still there: $(adb shell run-as $P ls "$f" < /dev/null)"; done
+          # The way to the sign-in, up to Google's own page in the browser: nobody signs in here.
           tap "Not now"; tap "Settings"; tap "Advanced settings"; shot settings
           tap "Google Drive" || { adb shell input swipe 500 1800 500 600; sleep 2; tap "Google Drive"; }; shot drive
           tap "Sign in with Google" 25; shot google
@@ -188,5 +213,5 @@ jobs:
           echo "THE NEW ONE AGAIN:"; adb install -r apk/new.apk
           echo "THE OLD ONE AFTER THAT (must be refused):"; adb install -r apk/old.apk
           adb logcat -d -s AndroidRuntime:E | tail -20
-          for f in shots/*.png; do echo "SHOT $f"; ffmpeg -v error -y -i $f -vf scale=360:-2 -q:v 5 /tmp/s.jpg && base64 -w0 /tmp/s.jpg; echo; done
+          pictures
           exit 0
