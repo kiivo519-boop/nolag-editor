@@ -1254,6 +1254,9 @@
     <string name="draw_previous_shape_keyframe">Poprzednia klatka kluczowa kształtu</string>
     <string name="draw_previous_frame">Poprzednia klatka</string>
     <string name="draw_next_frame">Następna klatka</string>
+    <string name="draw_by_frames">Klatka po klatce</string>
+    <string name="draw_onion_skin">Cebulka</string>
+    <string name="draw_frame_hold">Klatek na rysunek</string>
     <string name="draw_next_shape_keyframe">Następna klatka kluczowa kształtu</string>
     <string name="draw_add_shape_keyframe">Dodaj klatkę kluczową kształtu</string>
     <string name="draw_remove_shape_keyframe">Usuń klatkę kluczową kształtu</string>

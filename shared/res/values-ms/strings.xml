@@ -1209,6 +1209,9 @@
     <string name="draw_previous_shape_keyframe">Bingkai kunci bentuk sebelumnya</string>
     <string name="draw_previous_frame">Bingkai sebelumnya</string>
     <string name="draw_next_frame">Bingkai seterusnya</string>
+    <string name="draw_by_frames">Bingkai demi bingkai</string>
+    <string name="draw_onion_skin">Kulit bawang</string>
+    <string name="draw_frame_hold">Bingkai setiap lukisan</string>
     <string name="draw_next_shape_keyframe">Bingkai kunci bentuk seterusnya</string>
     <string name="draw_add_shape_keyframe">Tambah bingkai kunci bentuk</string>
     <string name="draw_remove_shape_keyframe">Buang bingkai kunci bentuk</string>

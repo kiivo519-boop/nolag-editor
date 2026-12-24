@@ -1224,6 +1224,9 @@
     <string name="draw_previous_shape_keyframe">Vorheriger Form-Keyframe</string>
     <string name="draw_previous_frame">Vorheriges Bild</string>
     <string name="draw_next_frame">Nächstes Bild</string>
+    <string name="draw_by_frames">Bild für Bild</string>
+    <string name="draw_onion_skin">Zwiebelhaut</string>
+    <string name="draw_frame_hold">Bilder pro Zeichnung</string>
     <string name="draw_next_shape_keyframe">Nächster Form-Keyframe</string>
     <string name="draw_add_shape_keyframe">Form-Keyframe hinzufügen</string>
     <string name="draw_remove_shape_keyframe">Form-Keyframe entfernen</string>

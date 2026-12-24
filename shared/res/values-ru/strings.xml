@@ -1254,6 +1254,9 @@
     <string name="draw_previous_shape_keyframe">Предыдущий ключевой кадр фигуры</string>
     <string name="draw_previous_frame">Предыдущий кадр</string>
     <string name="draw_next_frame">Следующий кадр</string>
+    <string name="draw_by_frames">Покадрово</string>
+    <string name="draw_onion_skin">Калька</string>
+    <string name="draw_frame_hold">Кадров на рисунок</string>
     <string name="draw_next_shape_keyframe">Следующий ключевой кадр фигуры</string>
     <string name="draw_add_shape_keyframe">Добавить ключевой кадр фигуры</string>
     <string name="draw_remove_shape_keyframe">Удалить ключевой кадр фигуры</string>

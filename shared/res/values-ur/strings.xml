@@ -1224,6 +1224,9 @@
     <string name="draw_previous_shape_keyframe">پچھلی شکل کی فریم</string>
     <string name="draw_previous_frame">پچھلا فریم</string>
     <string name="draw_next_frame">اگلا فریم</string>
+    <string name="draw_by_frames">فریم بہ فریم</string>
+    <string name="draw_onion_skin">اونین اسکن</string>
+    <string name="draw_frame_hold">فی ڈرائنگ فریم</string>
     <string name="draw_next_shape_keyframe">اگلی شکل کی فریم</string>
     <string name="draw_add_shape_keyframe">شکل کی فریم شامل کریں</string>
     <string name="draw_remove_shape_keyframe">شکل کی فریم ہٹائیں</string>

@@ -1284,6 +1284,9 @@
     <string name="draw_previous_shape_keyframe">الإطار المفتاحي السابق للشكل</string>
     <string name="draw_previous_frame">الإطار السابق</string>
     <string name="draw_next_frame">الإطار التالي</string>
+    <string name="draw_by_frames">إطارًا بإطار</string>
+    <string name="draw_onion_skin">شفافية الإطارات</string>
+    <string name="draw_frame_hold">إطارات لكل رسم</string>
     <string name="draw_next_shape_keyframe">الإطار المفتاحي التالي للشكل</string>
     <string name="draw_add_shape_keyframe">إضافة إطار مفتاحي للشكل</string>
     <string name="draw_remove_shape_keyframe">إزالة إطار مفتاحي للشكل</string>

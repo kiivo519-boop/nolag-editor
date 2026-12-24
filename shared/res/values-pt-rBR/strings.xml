@@ -1239,6 +1239,9 @@
     <string name="draw_previous_shape_keyframe">Quadro-chave anterior da forma</string>
     <string name="draw_previous_frame">Quadro anterior</string>
     <string name="draw_next_frame">Próximo quadro</string>
+    <string name="draw_by_frames">Quadro a quadro</string>
+    <string name="draw_onion_skin">Papel cebola</string>
+    <string name="draw_frame_hold">Quadros por desenho</string>
     <string name="draw_next_shape_keyframe">Próximo quadro-chave da forma</string>
     <string name="draw_add_shape_keyframe">Adicionar quadro-chave da forma</string>
     <string name="draw_remove_shape_keyframe">Remover quadro-chave da forma</string>

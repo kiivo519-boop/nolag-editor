@@ -75,6 +75,16 @@ internal object DrawingIcons {
         stroke("M3 12L12 16.5L21 12M3 16L12 20.5L21 16", 1.6f)
     }
 
+    val Frames = vec("Frames", 24f, 24f, 24f, 24f) {
+        stroke("M3.5 9.5H15.5V20.5H3.5Z", 1.6f)
+        stroke("M7 6.5H18.5V17M10.5 3.5H21.5V13.5", 1.6f, 0.55f)
+    }
+
+    val Onion = vec("Onion", 24f, 24f, 24f, 24f) {
+        stroke("M9 6.5A5.5 5.5 0 1 0 9 17.5A5.5 5.5 0 1 0 9 6.5Z", 1.6f, 0.55f)
+        stroke("M15 6.5A5.5 5.5 0 1 0 15 17.5A5.5 5.5 0 1 0 15 6.5Z", 1.6f)
+    }
+
     val CutOut = vec("CutOut", 24f, 24f, 24f, 24f) {
         stroke("M3 9V5A2 2 0 0 1 5 3H9M15 3H19A2 2 0 0 1 21 5V9M21 15V19A2 2 0 0 1 19 21H15M9 21H5A2 2 0 0 1 3 19V15", 1.6f, 0.55f)
         stroke("M8 14L11.5 10.5L14 13L17 8M13.5 8H17V11.5", 1.7f)

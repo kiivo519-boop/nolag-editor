@@ -37,6 +37,7 @@ import app.absentmotion.model.withBrushMask
 import app.absentmotion.model.parseSvgPath
 import app.absentmotion.model.strokes
 import app.absentmotion.model.withContours
+import app.absentmotion.model.drawnByFrames
 import app.absentmotion.model.withHoles
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -75,6 +76,8 @@ private object DrawingDefaults {
     var look by globalState { mutableStateOf<BrushLook?>(null) }
     var smartMask by globalState { mutableStateOf(false) }
     var custom by globalState { mutableStateOf<app.absentmotion.brushes.CustomBrush?>(null) }
+    var frameHold by globalState { mutableIntStateOf(2) }
+    var onionSkin by globalState { mutableStateOf(true) }
 }
 
 class FreehandMode(layerId: Long, created: Boolean, val target: StrokeTarget = StrokeTarget.Drawing, val returnTo: StrokeTarget? = null) : DrawingMode(layerId, created) {
@@ -86,6 +89,15 @@ class FreehandMode(layerId: Long, created: Boolean, val target: StrokeTarget = S
     var eyedropper by mutableStateOf(false)
     var layersOpen by mutableStateOf(false)
     var brushesOpen by mutableStateOf(false)
+
+    /** Every drawing gets its own short time on screen, like a cartoon's frames. */
+    var byFrames by mutableStateOf(false)
+    var frameHold: Int
+        get() = DrawingDefaults.frameHold
+        set(value) { DrawingDefaults.frameHold = value.coerceIn(1, 12) }
+    var onionSkin: Boolean
+        get() = DrawingDefaults.onionSkin
+        set(value) { DrawingDefaults.onionSkin = value }
 
     val settings: BrushSettings get() = if (tool == DrawTool.Eraser) DrawingDefaults.eraser else DrawingDefaults.brush
     val width: Float get() = settings.width
@@ -204,7 +216,17 @@ fun EditorState.startFreehand() {
 
 fun EditorState.editDrawing() {
     val layer = selected?.takeIf { it.kind == "drawing" } ?: return
-    enter(layer, FreehandMode(layer.id, created = false), created = false)
+    enter(layer, FreehandMode(layer.id, created = false).apply { byFrames = layer.drawnByFrames }, created = false)
+}
+
+/** The time, in ms from the layer's start, of the drawn frame under the playhead, or of the one [step] frames away. */
+internal fun Scene.drawnFrame(layer: Layer, frame: Int, hold: Int, step: Int = 0): IntRange? {
+    val first = firstShownFrame(layer.startTime)
+    val index = Math.floorDiv(frame - first, hold.coerceAtLeast(1)) + step
+    if (index < 0) return null
+    val from = (frameStart(first + index * hold) - layer.startTime).coerceAtLeast(0)
+    val to = frameStart(first + (index + 1) * hold) - layer.startTime
+    return if (from <= layer.endTime - layer.startTime && to > from) from until to else null
 }
 
 fun EditorState.paintOnLayer() {

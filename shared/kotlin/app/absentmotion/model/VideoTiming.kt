@@ -254,7 +254,7 @@ fun Layer.trimmedTo(start: Int, end: Int, mediaMs: Int = Int.MAX_VALUE, childMed
         if (start < startTime) from = maxOf(start, startTime + minOf(0, timing.localMs(0.0).roundToInt()))
         if (end > endTime && mediaMs != Int.MAX_VALUE && node["loop"] != "true") to =minOf(end, maxOf(endTime, startTime + timing.localMs(mediaMs.toDouble()).roundToInt()))
     }
-    var trimmed = withTimes(from, to)
+    var trimmed = withTimes(from, to).withDrawnFramesMoved(startTime - from)
     if (nested != null && from != startTime) {
         val cut = (oldCut + from - oldStart).coerceAtLeast(0)
         trimmed = trimmed.copy(node = trimmed.node.with("inTime", cut.takeIf { it > 0 }?.toString()))

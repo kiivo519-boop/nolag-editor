@@ -1224,6 +1224,9 @@
     <string name="draw_previous_shape_keyframe">पिछला शेप कीफ़्रेम</string>
     <string name="draw_previous_frame">पिछला फ़्रेम</string>
     <string name="draw_next_frame">अगला फ़्रेम</string>
+    <string name="draw_by_frames">फ़्रेम दर फ़्रेम</string>
+    <string name="draw_onion_skin">अनियन स्किन</string>
+    <string name="draw_frame_hold">प्रति चित्र फ़्रेम</string>
     <string name="draw_next_shape_keyframe">अगला शेप कीफ़्रेम</string>
     <string name="draw_add_shape_keyframe">शेप कीफ़्रेम जोड़ें</string>
     <string name="draw_remove_shape_keyframe">शेप कीफ़्रेम हटाएं</string>

@@ -1209,6 +1209,9 @@
     <string name="draw_previous_shape_keyframe">Keyframe bentuk sebelumnya</string>
     <string name="draw_previous_frame">Frame sebelumnya</string>
     <string name="draw_next_frame">Frame berikutnya</string>
+    <string name="draw_by_frames">Frame demi frame</string>
+    <string name="draw_onion_skin">Onion skin</string>
+    <string name="draw_frame_hold">Frame per gambar</string>
     <string name="draw_next_shape_keyframe">Keyframe bentuk berikutnya</string>
     <string name="draw_add_shape_keyframe">Tambah keyframe bentuk</string>
     <string name="draw_remove_shape_keyframe">Hapus keyframe bentuk</string>

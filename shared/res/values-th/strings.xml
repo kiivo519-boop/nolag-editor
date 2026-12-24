@@ -1209,6 +1209,9 @@
     <string name="draw_previous_shape_keyframe">คีย์เฟรมรูปร่างก่อนหน้า</string>
     <string name="draw_previous_frame">เฟรมก่อนหน้า</string>
     <string name="draw_next_frame">เฟรมถัดไป</string>
+    <string name="draw_by_frames">ทีละเฟรม</string>
+    <string name="draw_onion_skin">โอเนียนสกิน</string>
+    <string name="draw_frame_hold">เฟรมต่อภาพวาด</string>
     <string name="draw_next_shape_keyframe">คีย์เฟรมรูปร่างถัดไป</string>
     <string name="draw_add_shape_keyframe">เพิ่มคีย์เฟรมรูปร่าง</string>
     <string name="draw_remove_shape_keyframe">ลบคีย์เฟรมรูปร่าง</string>

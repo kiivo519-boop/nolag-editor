@@ -1224,6 +1224,9 @@
     <string name="draw_previous_shape_keyframe">Nakaraang shape keyframe</string>
     <string name="draw_previous_frame">Nakaraang frame</string>
     <string name="draw_next_frame">Susunod na frame</string>
+    <string name="draw_by_frames">Frame kada frame</string>
+    <string name="draw_onion_skin">Onion skin</string>
+    <string name="draw_frame_hold">Frame bawat drawing</string>
     <string name="draw_next_shape_keyframe">Susunod na shape keyframe</string>
     <string name="draw_add_shape_keyframe">Magdagdag ng shape keyframe</string>
     <string name="draw_remove_shape_keyframe">Alisin ang shape keyframe</string>

@@ -1209,6 +1209,9 @@
     <string name="draw_previous_shape_keyframe">前の図形キーフレーム</string>
     <string name="draw_previous_frame">前のフレーム</string>
     <string name="draw_next_frame">次のフレーム</string>
+    <string name="draw_by_frames">コマごと</string>
+    <string name="draw_onion_skin">オニオンスキン</string>
+    <string name="draw_frame_hold">1枚あたりのコマ数</string>
     <string name="draw_next_shape_keyframe">次の図形キーフレーム</string>
     <string name="draw_add_shape_keyframe">図形キーフレームを追加</string>
     <string name="draw_remove_shape_keyframe">図形キーフレームを削除</string>

@@ -1243,6 +1243,9 @@
     <string name="draw_previous_shape_keyframe">Previous shape keyframe</string>
     <string name="draw_previous_frame">Previous frame</string>
     <string name="draw_next_frame">Next frame</string>
+    <string name="draw_by_frames">Frame by frame</string>
+    <string name="draw_onion_skin">Onion skin</string>
+    <string name="draw_frame_hold">Frames per drawing</string>
     <string name="draw_next_shape_keyframe">Next shape keyframe</string>
     <string name="draw_add_shape_keyframe">Add shape keyframe</string>
     <string name="draw_remove_shape_keyframe">Remove shape keyframe</string>

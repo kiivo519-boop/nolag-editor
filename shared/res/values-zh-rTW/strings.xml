@@ -1209,6 +1209,9 @@
     <string name="draw_previous_shape_keyframe">上一個形狀關鍵影格</string>
     <string name="draw_previous_frame">上一影格</string>
     <string name="draw_next_frame">下一影格</string>
+    <string name="draw_by_frames">逐格繪製</string>
+    <string name="draw_onion_skin">洋蔥皮</string>
+    <string name="draw_frame_hold">每張圖的影格數</string>
     <string name="draw_next_shape_keyframe">下一個形狀關鍵影格</string>
     <string name="draw_add_shape_keyframe">新增形狀關鍵影格</string>
     <string name="draw_remove_shape_keyframe">移除形狀關鍵影格</string>

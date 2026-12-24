@@ -41,7 +41,7 @@ enum class BrushPreset(val look: BrushLook?, val hardness: Float) {
 
 private fun Float.text(digits: Int = 3) = String.format(Locale.US, "%.${digits}f", this)
 
-data class Stroke(val points: List<StrokePoint>, val color: Int, val tool: DrawTool, val width: Float, val hardness: Float = 1f, val look: BrushLook? = null, val area: Boolean = false) {
+data class Stroke(val points: List<StrokePoint>, val color: Int, val tool: DrawTool, val width: Float, val hardness: Float = 1f, val look: BrushLook? = null, val area: Boolean = false, val shown: IntRange? = null) {
     fun toNode(): XmlNode = XmlNode(
         "stroke",
         linkedMapOf(
@@ -50,6 +50,7 @@ data class Stroke(val points: List<StrokePoint>, val color: Int, val tool: DrawT
         ).apply {
             if (hardness < 1f) put("hardness", String.format(Locale.US, "%.2f", hardness.coerceAtLeast(0f)))
             if (area && tool == DrawTool.Eraser) put("fill", "true")
+            shown?.let { put("from", "${it.first}"); put("to", "${it.last + 1}") }
             look?.let { l ->
                 put("brush", l.brush)
                 if (l.minSize > 0f) put("minSize", l.minSize.text())
@@ -103,9 +104,20 @@ data class Stroke(val points: List<StrokePoint>, val color: Int, val tool: DrawT
                 BrushLook(brush, number("minSize", 0f), number("curve", 1f), number("spacing", 0f), number("flow", 1f), number("fade", 0f), number("grain", 0f), number("grainSize", 1f), node["tip"], node["texture"])
             },
             node["fill"] == "true" && DrawTool.of(node["type"]) == DrawTool.Eraser,
+            node.shownMs,
         )
     }
 }
+
+/** The time a stroke of a frame-by-frame drawing shows, in ms from its layer's start; null for one that always shows. */
+private val XmlNode.shownMs: IntRange?
+    get() {
+        val from = this["from"]?.toIntOrNull() ?: return null
+        val to = this["to"]?.toIntOrNull() ?: return null
+        return if (to > from) from until to else null
+    }
+
+fun Stroke.shows(localMs: Int): Boolean = shown == null || localMs in shown
 
 private fun segmentDistance(x: Float, y: Float, a: StrokePoint, b: StrokePoint): Float {
     val dx = b.x - a.x
@@ -161,6 +173,16 @@ private fun Layer.withHolder(target: StrokeTarget, change: (XmlNode) -> XmlNode)
     val holder = target.holder ?: return copy(node = change(node))
     return copy(node = node.withChild(holder, change(node.child(holder) ?: XmlNode(holder))))
 }
+
+val Layer.drawnByFrames: Boolean get() = kind == "drawing" && node.children.any { it.name == "stroke" && it.shownMs != null }
+
+/** Keeps drawn frames at their place in time when the layer's start moves by [ms] against its content. */
+internal fun Layer.withDrawnFramesMoved(ms: Int): Layer =
+    if (ms == 0 || !drawnByFrames) this
+    else copy(node = node.copy(children = node.children.map { s ->
+        val shown = s.takeIf { it.name == "stroke" }?.shownMs ?: return@map s
+        s.with("from", "${shown.first + ms}").with("to", "${shown.last + 1 + ms}")
+    }))
 
 fun Layer.withStroke(stroke: Stroke, target: StrokeTarget = StrokeTarget.Drawing): Layer =
     withHolder(target) { it.copy(children = it.children + stroke.toNode()) }

@@ -1209,6 +1209,9 @@
     <string name="draw_previous_shape_keyframe">上一个形状关键帧</string>
     <string name="draw_previous_frame">上一帧</string>
     <string name="draw_next_frame">下一帧</string>
+    <string name="draw_by_frames">逐帧绘制</string>
+    <string name="draw_onion_skin">洋葱皮</string>
+    <string name="draw_frame_hold">每张画的帧数</string>
     <string name="draw_next_shape_keyframe">下一个形状关键帧</string>
     <string name="draw_add_shape_keyframe">添加形状关键帧</string>
     <string name="draw_remove_shape_keyframe">移除形状关键帧</string>

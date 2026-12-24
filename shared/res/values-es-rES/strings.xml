@@ -1239,6 +1239,9 @@
     <string name="draw_previous_shape_keyframe">Fotograma clave anterior de forma</string>
     <string name="draw_previous_frame">Fotograma anterior</string>
     <string name="draw_next_frame">Fotograma siguiente</string>
+    <string name="draw_by_frames">Fotograma a fotograma</string>
+    <string name="draw_onion_skin">Papel cebolla</string>
+    <string name="draw_frame_hold">Fotogramas por dibujo</string>
     <string name="draw_next_shape_keyframe">Fotograma clave siguiente de forma</string>
     <string name="draw_add_shape_keyframe">Añadir fotograma clave de forma</string>
     <string name="draw_remove_shape_keyframe">Quitar fotograma clave de forma</string>

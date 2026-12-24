@@ -113,6 +113,8 @@ struct LayerEffect {
 struct FreehandStroke {
     int tool = 0;
     float width = 5, color[4] = {1, 1, 1, 1}, hardness = 1;
+    // When the stroke belongs to one drawn frame: the time it shows, in ms from the layer's start.
+    float from = 0, to = 0;
     bool brushed = false;
     float minSize = 0, curve = 1, spacing = 0, flow = 1, fade = 0, grain = 0, grainSize = 1;
     sk_sp<SkImage> tip, texture;

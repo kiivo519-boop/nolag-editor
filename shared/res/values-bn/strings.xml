@@ -1224,6 +1224,9 @@
     <string name="draw_previous_shape_keyframe">আগের শেপ কীফ্রেম</string>
     <string name="draw_previous_frame">আগের ফ্রেম</string>
     <string name="draw_next_frame">পরের ফ্রেম</string>
+    <string name="draw_by_frames">ফ্রেম ধরে ধরে</string>
+    <string name="draw_onion_skin">অনিয়ন স্কিন</string>
+    <string name="draw_frame_hold">প্রতি আঁকায় ফ্রেম</string>
     <string name="draw_next_shape_keyframe">পরের শেপ কীফ্রেম</string>
     <string name="draw_add_shape_keyframe">শেপ কীফ্রেম যোগ করুন</string>
     <string name="draw_remove_shape_keyframe">শেপ কীফ্রেম সরান</string>

@@ -1239,6 +1239,9 @@
     <string name="draw_previous_shape_keyframe">Image clé de forme précédente</string>
     <string name="draw_previous_frame">Image précédente</string>
     <string name="draw_next_frame">Image suivante</string>
+    <string name="draw_by_frames">Image par image</string>
+    <string name="draw_onion_skin">Pelure d\'oignon</string>
+    <string name="draw_frame_hold">Images par dessin</string>
     <string name="draw_next_shape_keyframe">Image clé de forme suivante</string>
     <string name="draw_add_shape_keyframe">Ajouter une image clé de forme</string>
     <string name="draw_remove_shape_keyframe">Supprimer l’image clé de forme</string>

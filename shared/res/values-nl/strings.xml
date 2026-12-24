@@ -1224,6 +1224,9 @@
     <string name="draw_previous_shape_keyframe">Vorige vormkeyframe</string>
     <string name="draw_previous_frame">Vorig frame</string>
     <string name="draw_next_frame">Volgend frame</string>
+    <string name="draw_by_frames">Frame voor frame</string>
+    <string name="draw_onion_skin">Onion skin</string>
+    <string name="draw_frame_hold">Frames per tekening</string>
     <string name="draw_next_shape_keyframe">Volgende vormkeyframe</string>
     <string name="draw_add_shape_keyframe">Vormkeyframe toevoegen</string>
     <string name="draw_remove_shape_keyframe">Vormkeyframe verwijderen</string>

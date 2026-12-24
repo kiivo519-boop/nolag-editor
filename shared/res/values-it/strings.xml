@@ -1239,6 +1239,9 @@
     <string name="draw_previous_shape_keyframe">Keyframe forma precedente</string>
     <string name="draw_previous_frame">Fotogramma precedente</string>
     <string name="draw_next_frame">Fotogramma successivo</string>
+    <string name="draw_by_frames">Fotogramma per fotogramma</string>
+    <string name="draw_onion_skin">Buccia di cipolla</string>
+    <string name="draw_frame_hold">Fotogrammi per disegno</string>
     <string name="draw_next_shape_keyframe">Keyframe forma successivo</string>
     <string name="draw_add_shape_keyframe">Aggiungi keyframe forma</string>
     <string name="draw_remove_shape_keyframe">Rimuovi keyframe forma</string>

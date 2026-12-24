@@ -1209,6 +1209,9 @@
     <string name="draw_previous_shape_keyframe">이전 도형 키프레임</string>
     <string name="draw_previous_frame">이전 프레임</string>
     <string name="draw_next_frame">다음 프레임</string>
+    <string name="draw_by_frames">프레임별</string>
+    <string name="draw_onion_skin">어니언 스킨</string>
+    <string name="draw_frame_hold">그림당 프레임</string>
     <string name="draw_next_shape_keyframe">다음 도형 키프레임</string>
     <string name="draw_add_shape_keyframe">도형 키프레임 추가</string>
     <string name="draw_remove_shape_keyframe">도형 키프레임 삭제</string>

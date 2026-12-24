@@ -1209,6 +1209,9 @@
     <string name="draw_previous_shape_keyframe">Keyframe hình dạng trước</string>
     <string name="draw_previous_frame">Khung hình trước</string>
     <string name="draw_next_frame">Khung hình sau</string>
+    <string name="draw_by_frames">Từng khung hình</string>
+    <string name="draw_onion_skin">Bóng mờ khung</string>
+    <string name="draw_frame_hold">Khung hình mỗi bản vẽ</string>
     <string name="draw_next_shape_keyframe">Keyframe hình dạng tiếp theo</string>
     <string name="draw_add_shape_keyframe">Thêm keyframe hình dạng</string>
     <string name="draw_remove_shape_keyframe">Xóa keyframe hình dạng</string>

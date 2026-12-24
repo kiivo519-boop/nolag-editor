@@ -161,6 +161,10 @@ void ParseStrokeList(const XmlNode& holder, bool alight, std::vector<FreehandStr
             for (int i = 0; i < 4; i++) s.color[i] = ((argb >> (24 - 8 * i)) & 0xff) / 255.0f;
         }
         if (const char* w = n->attr("width")) s.width = strtof(w, nullptr);
+        if (const char *from = n->attr("from"), *to = n->attr("to"); from && to) {
+            const float a = strtof(from, nullptr), b = strtof(to, nullptr);
+            if (std::isfinite(a) && std::isfinite(b) && b > a) s.from = a, s.to = b;
+        }
         if (const char* h = n->attr("hardness")) {
             const float v = strtof(h, nullptr);
             if (std::isfinite(v)) s.hardness = std::clamp(v, 0.0f, 1.0f);
@@ -310,11 +314,17 @@ void Slice(const FreehandStroke& s, float lo, float hi, float step, std::vector<
     }
 }
 
+bool Shows(const Layer& layer, const FreehandStroke& s, float t) {
+    if (s.to <= s.from) return true;
+    const float at = t * (float)(layer.endTime - layer.startTime) + 0.5f;
+    return at >= s.from && at < s.to;
+}
+
 template <typename F> void EachPiece(const Layer& layer, float t, F&& draw) {
     const Reveal r = RevealOf(layer, t);
     float total = 0;
     std::vector<float> lengths;
-    for (const FreehandStroke& s : layer.strokes) total += lengths.emplace_back(Length(s));
+    for (const FreehandStroke& s : layer.strokes) total += lengths.emplace_back(Shows(layer, s, t) ? Length(s) : 0.0f);
     const float start = r.start * total, end = r.end * total;
     float at = 0;
     for (size_t k = 0; k < layer.strokes.size(); k++) {
@@ -322,7 +332,7 @@ template <typename F> void EachPiece(const Layer& layer, float t, F&& draw) {
         const float length = lengths[k], lo = std::max(start - at, 0.0f), hi = std::min(end - at, length);
         const bool seen = length > 0 ? hi > lo : total > 0 ? at >= start && at <= end && end > start : r.end > r.start;
         at += length;
-        if (s.geometry.isEmpty() || !seen) continue;
+        if (s.geometry.isEmpty() || !seen || !Shows(layer, s, t)) continue;
         const bool taper = r.tapered && (s.tool == kPen || s.tool == kBrush);
         if (!taper && lo <= 0 && hi >= length) {
             draw(s, s.geometry, s.filled, s.points, s.radius, s.alpha);

@@ -1254,6 +1254,9 @@
     <string name="draw_previous_shape_keyframe">Попередній ключовий кадр фігури</string>
     <string name="draw_previous_frame">Попередній кадр</string>
     <string name="draw_next_frame">Наступний кадр</string>
+    <string name="draw_by_frames">Покадрово</string>
+    <string name="draw_onion_skin">Калька</string>
+    <string name="draw_frame_hold">Кадрів на малюнок</string>
     <string name="draw_next_shape_keyframe">Наступний ключовий кадр фігури</string>
     <string name="draw_add_shape_keyframe">Додати ключовий кадр фігури</string>
     <string name="draw_remove_shape_keyframe">Видалити ключовий кадр фігури</string>

@@ -58,6 +58,7 @@ import app.absentmotion.editor.openEasing
 import app.absentmotion.editor.shapeKeyFrames
 import app.absentmotion.editor.toggleShapeKey
 import app.absentmotion.model.PathRef
+import app.absentmotion.editor.drawnFrame
 import app.absentmotion.editor.screenMatrix
 import app.absentmotion.editor.SmartStroke
 import app.absentmotion.editor.edgePicture
@@ -69,6 +70,8 @@ import app.absentmotion.model.StrokePoint
 import app.absentmotion.model.StrokeTarget
 import app.absentmotion.model.brushMaskOn
 import app.absentmotion.model.hasBrushMask
+import app.absentmotion.model.shows
+import app.absentmotion.model.strokes
 import app.absentmotion.model.strokesIn
 import app.absentmotion.model.withBrushMask
 import app.absentmotion.editor.cutBrushMask
@@ -148,7 +151,7 @@ internal fun DrawingEditor(state: EditorState) {
             if (mode is FreehandMode && mode.eyedropper) Text(stringResource(R.string.draw_eyedropper_hint), Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
                 .clip(RoundedCornerShape(14.dp)).background(Am.Panel.copy(alpha = 0.92f)).padding(horizontal = 14.dp, vertical = 6.dp), color = Am.OnDark, fontSize = 13.sp, maxLines = 1)
         }
-        if (mode !is FreehandMode || mode.target != StrokeTarget.Drawing) DrawingTimeBar(state, mode, Modifier.fillMaxWidth().height(40.dp))
+        if (mode !is FreehandMode || mode.target != StrokeTarget.Drawing || mode.byFrames) DrawingTimeBar(state, mode, Modifier.fillMaxWidth().height(40.dp))
         BoxWithConstraints(Modifier.fillMaxWidth().height(if (mode is FreehandMode) FreehandPanelHeight else 200.dp)
             .graphicsLayer { translationY = (1f - slide.value) * size.height }.background(Am.Panel).pointerInput(Unit) {}) {
             when (mode) {
@@ -236,6 +239,7 @@ private fun DrawingBar(state: EditorState, mode: DrawingMode, modifier: Modifier
             ),
             Modifier.weight(1f), color = Am.OnDark, fontSize = 15.sp, maxLines = 1,
         )
+        if (mode is FreehandMode && mode.target == StrokeTarget.Drawing) FrameToggle(DrawingIcons.Frames, stringResource(R.string.draw_by_frames), mode.byFrames, cell) { mode.byFrames = !mode.byFrames }
         val busy = (mode as? TrackMode)?.running == true || (mode as? FaceMode)?.running == true
         BarButton(ChromeIcons.Undo, stringResource(R.string.draw_undo), cell, enabled = state.canUndo && !busy) { state.undo() }
         BarButton(ChromeIcons.Redo, stringResource(R.string.draw_redo), cell, enabled = state.canRedo && !busy) { state.redo() }
@@ -250,14 +254,24 @@ private fun DrawingTimeBar(state: EditorState, mode: DrawingMode, modifier: Modi
     val last = layer?.let { state.scene.lastShownFrame(it.endTime) } ?: 0
     val cell = Modifier.width(48.dp).fillMaxHeight()
     val point = mode as? PointMode
+    val drawn = (mode as? FreehandMode)?.takeIf { it.byFrames && it.target == StrokeTarget.Drawing }
+    val step = drawn?.frameHold ?: 1
     val keys = point?.let(state::shapeKeyFrames).orEmpty()
     Row(modifier.background(Am.PanelInset), verticalAlignment = Alignment.CenterVertically) {
         if (point != null) BarButton(ChromeIcons.SkipBack, stringResource(R.string.draw_previous_shape_keyframe), cell, enabled = keys.any { it < state.frame }) {
             keys.lastOrNull { it < state.frame }?.let { if (first <= last) state.frame = it.coerceIn(first, last) }
         }
-        FrameStepButton(state, DrawingIcons.Prev, stringResource(R.string.draw_previous_frame), cell, !locked && state.frame > first, -1, first..last)
+        FrameStepButton(state, DrawingIcons.Prev, stringResource(R.string.draw_previous_frame), cell, !locked && state.frame > first, -step, first..last)
         Text(TimelineMath.timecode(state.frame, state.scene.fps), Modifier.weight(1f), color = Am.OnDark, fontSize = 13.sp, maxLines = 1, textAlign = TextAlign.Center)
-        FrameStepButton(state, DrawingIcons.Next, stringResource(R.string.draw_next_frame), cell, !locked && state.frame < last, 1, first..last)
+        FrameStepButton(state, DrawingIcons.Next, stringResource(R.string.draw_next_frame), cell, !locked && state.frame < last, step, first..last)
+        if (drawn != null) {
+            FrameToggle(DrawingIcons.Onion, stringResource(R.string.draw_onion_skin), drawn.onionSkin, cell) { drawn.onionSkin = !drawn.onionSkin }
+            val hold = stringResource(R.string.draw_frame_hold)
+            Box(cell.semantics { contentDescription = hold }.clickable { drawn.frameHold = when (drawn.frameHold) { 1 -> 2; 2 -> 3; 3 -> 4; 4 -> 6; 6 -> 8; else -> 1 } }, Alignment.Center) {
+                Text("×${drawn.frameHold}", color = Am.Accent, fontSize = 15.sp, maxLines = 1)
+                HoldName(hold)
+            }
+        }
         if (point != null) {
             BarButton(ChromeIcons.SkipForward, stringResource(R.string.draw_next_shape_keyframe), cell, enabled = keys.any { it > state.frame }) {
                 keys.firstOrNull { it > state.frame }?.let { if (first <= last) state.frame = it.coerceIn(first, last) }
@@ -269,6 +283,14 @@ private fun DrawingTimeBar(state: EditorState, mode: DrawingMode, modifier: Modi
                 HoldName(stringResource(if (on) R.string.draw_remove_shape_keyframe else R.string.draw_add_shape_keyframe))
             }
         }
+    }
+}
+
+@Composable
+private fun FrameToggle(icon: ImageVector, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.clickable(onClick = onClick), Alignment.Center) {
+        Icon(icon, label, Modifier.size(24.dp), tint = app.absentmotion.ui.theme.animatedColor(if (on) Am.Accent else Am.OnDark))
+        HoldName(label)
     }
 }
 
@@ -362,6 +384,18 @@ private class LiveStroke(
     }
 }
 
+private const val OnionBefore = 0x59FF5A6E
+private const val OnionAfter = 0x404DB4FF
+
+/** The drawings just before and after the current one, faint and tinted, so each new frame can follow the last. */
+private fun EditorState.onionStrokes(mode: FreehandMode): List<Pair<Stroke, Int>> {
+    val layer = scene.layer(mode.layerId) ?: return emptyList()
+    val strokes = layer.strokes.filter { it.shown != null && it.tool != DrawTool.Eraser }
+    fun at(step: Int, tint: Int) = scene.drawnFrame(layer, frame, mode.frameHold, step)?.let { span -> strokes.filter { it.shows(span.first) }.map { it to tint } }.orEmpty()
+    val now = scene.drawnFrame(layer, frame, mode.frameHold)?.first ?: 0
+    return (at(-1, OnionBefore) + at(1, OnionAfter)).filter { !it.first.shows(now) }
+}
+
 @Composable
 private fun FreehandOverlay(state: EditorState, mode: FreehandMode, modifier: Modifier) {
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -396,6 +430,9 @@ private fun FreehandOverlay(state: EditorState, mode: FreehandMode, modifier: Mo
         }
         onDispose { if (android.os.Build.VERSION.SDK_INT >= 29) view.systemGestureExclusionRects = emptyList() }
     }
+    val onion = mode.byFrames && mode.onionSkin && mode.target == StrokeTarget.Drawing && !state.playing
+    val drawnNode = if (onion) state.scene.layer(mode.layerId)?.node else null
+    val ghosts = remember(drawnNode, if (onion) state.frame else 0, mode.frameHold) { if (drawnNode == null) emptyList() else state.onionStrokes(mode) }
     Canvas(
         modifier.onSizeChanged { size = it }.onGloballyPositioned { origin = it.positionInWindow() }
             .canvasNavigation(state, frame) { fingers -> if (fingers == 2 && state.canUndo) state.undo() else if (fingers == 3 && state.canRedo) state.redo() }
@@ -439,13 +476,15 @@ private fun FreehandOverlay(state: EditorState, mode: FreehandMode, modifier: Mo
                     fun local(p: Offset): FloatArray = floatArrayOf((p.x - ox) / s, (p.y - oy) / s).also { toLayer.mapPoints(it) }
                     val whole = mode.tool == DrawTool.Eraser && mode.wholeStrokes
                     val own = layer.strokesIn(mode.target)
-                    val existing = if (whole) own else emptyList()
+                    val shown = if (mode.byFrames && mode.target == StrokeTarget.Drawing) state.scene.drawnFrame(layer, state.frame, mode.frameHold) else null
+                    val localMs = state.scene.frameStart(state.frame) - layer.startTime
+                    val existing = if (whole) own.map { if (it.shows(localMs)) it else it.copy(points = emptyList()) } else emptyList()
                     val unit = mode.layerUnit(toScene)
                     val width = mode.width / unit
                     val look = mode.strokeLook?.let { it.copy(grainSize = it.grainSize / unit) }
                     val masking = mode.target == StrokeTarget.Mask
-                    val shown = if (masking) (MaskTint and 0xFFFFFF) or ((app.absentmotion.platform.Color.alpha(mode.color) * 0.6f).roundToInt() shl 24) else mode.color
-                    fun begin(tool: DrawTool) = LiveStroke(tool, mode.color, width, mode.settings.hardness, mode.settings.smoothing, toScreen, if (masking) 1f else layer.opacity, existing, look.takeIf { tool == DrawTool.Brush }, shown).also { strokes += it }
+                    val tint = if (masking) (MaskTint and 0xFFFFFF) or ((app.absentmotion.platform.Color.alpha(mode.color) * 0.6f).roundToInt() shl 24) else mode.color
+                    fun begin(tool: DrawTool) = LiveStroke(tool, mode.color, width, mode.settings.hardness, mode.settings.smoothing, toScreen, if (masking) 1f else layer.opacity, existing, look.takeIf { tool == DrawTool.Brush }, tint).also { strokes += it }
                     val images = mode.brushImages
                     fun finish(live: LiveStroke, keep: Boolean) {
                         val final = live.shape(true)
@@ -456,7 +495,7 @@ private fun FreehandOverlay(state: EditorState, mode: FreehandMode, modifier: Mo
                             } else {
                                 state.edit { sc ->
                                     sc.update(mode.layerId) {
-                                        it.withStroke(Stroke(final, live.color, live.tool, live.width, live.hardness, live.look), mode.target).withBrushImages(images, mode.target)
+                                        it.withStroke(Stroke(final, live.color, live.tool, live.width, live.hardness, live.look, shown = shown), mode.target).withBrushImages(images, mode.target)
                                             .let { l -> if (masking) l.withBrushMask(on = true) else l }
                                     }
                                 }
@@ -467,7 +506,7 @@ private fun FreehandOverlay(state: EditorState, mode: FreehandMode, modifier: Mo
                     val picture = edgesNow
                     if (masking && mode.smartStroke && picture != null) {
                         val restore = mode.tool == DrawTool.Eraser
-                        val smart = SmartStroke(scope, picture, toScene, mode.width / 2, restore, toScreen, shown, width, mode.settings.hardness).also { smartStrokes += it }
+                        val smart = SmartStroke(scope, picture, toScene, mode.width / 2, restore, toScreen, tint, width, mode.settings.hardness).also { smartStrokes += it }
                         fun add(p: Offset) = local(p).let { smart.add(it[0], it[1]) }
                         add(down.position)
                         var dropped = false
@@ -566,6 +605,14 @@ private fun FreehandOverlay(state: EditorState, mode: FreehandMode, modifier: Mo
                 }
             },
     ) {
+        if (ghosts.isNotEmpty()) mode.screenMatrix(state.scene, state.timeMs)?.let { toScene ->
+            val (s, ox, oy) = frame()
+            val toScreen = app.absentmotion.platform.Matrix().apply { setTranslate(ox, oy); preScale(s, s); preConcat(toScene) }
+            for ((ghost, tint) in ghosts) {
+                val (path, filled) = strokeShape(ghost.points, ghost.tool, ghost.width, ghost.look)
+                drawLiveStroke(path, filled, tint, ghost.width, 1f, toScreen, false)
+            }
+        }
         for (stroke in strokes) {
             stroke.version
             for (i in stroke.doomed) {
@@ -699,6 +746,10 @@ private fun DrawingTopRow(state: EditorState, mode: FreehandMode, modifier: Modi
             app.absentmotion.ui.theme.Presence(mode.layersOpen) { LayersPopup(state, mode) { mode.layersOpen = false } }
         }
         TopButton(SelectionIcons.Mask, stringResource(R.string.mask_brush), on = masking, enabled = layer?.maskable == true) { state.toggleMaskBrush() }
+        if (deskLayout && mode.target == StrokeTarget.Drawing) {
+            TopButton(DrawingIcons.Frames, stringResource(R.string.draw_by_frames), on = mode.byFrames) { mode.byFrames = !mode.byFrames }
+            if (mode.byFrames) TopButton(DrawingIcons.Onion, stringResource(R.string.draw_onion_skin), on = mode.onionSkin) { mode.onionSkin = !mode.onionSkin }
+        }
         TopButton(DrawingIcons.CutOut, stringResource(R.string.mask_cut_to_layer), enabled = layer?.hasBrushMask == true) { state.cutBrushMask(mode.layerId) }
     }
 }

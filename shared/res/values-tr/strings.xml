@@ -1224,6 +1224,9 @@
     <string name="draw_previous_shape_keyframe">Önceki şekil anahtar karesi</string>
     <string name="draw_previous_frame">Önceki kare</string>
     <string name="draw_next_frame">Sonraki kare</string>
+    <string name="draw_by_frames">Kare kare</string>
+    <string name="draw_onion_skin">Soğan zarı</string>
+    <string name="draw_frame_hold">Çizim başına kare</string>
     <string name="draw_next_shape_keyframe">Sonraki şekil anahtar karesi</string>
     <string name="draw_add_shape_keyframe">Şekil anahtar karesi ekle</string>
     <string name="draw_remove_shape_keyframe">Şekil anahtar karesini kaldır</string>
