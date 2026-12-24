@@ -1,0 +1,89 @@
+name: android
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish the APK as a pre-release
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths-ignore: ['windows/**', 'pc/**', '**.md', '.github/workflows/windows.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/local/share/powershell
+          df -h /
+          nproc; free -g | head -2
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Android SDK packages
+        run: |
+          set +o pipefail
+          M="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$M" --licenses > /dev/null
+          "$M" "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.31.6" "ndk;30.0.16248370" | tail -2
+          test -d "$ANDROID_HOME/ndk/30.0.16248370"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get install -y -q ninja-build ccache clang > /dev/null
+      - id: skia
+        uses: actions/cache/restore@v4
+        with:
+          path: third_party/skia
+          key: skia-arm64-${{ hashFiles('tools/build_skia.sh', 'tools/build_gn.sh', 'tools/skia_sync.py', 'tools/skia-args.gn', 'tools/skia-patches/*.patch') }}
+      - name: Build Skia
+        if: steps.skia.outputs.cache-hit != 'true'
+        run: |
+          tools/build_skia.sh
+          rm -rf third_party/skia/out/android-arm64/obj third_party/gn-src
+          find third_party/skia -name .git -prune -exec rm -rf {} +
+          du -sh third_party/skia
+      - name: Keep Skia
+        if: steps.skia.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: third_party/skia
+          key: ${{ steps.skia.outputs.cache-primary-key }}
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-arm64-${{ github.run_id }}
+          restore-keys: ccache-arm64-
+      - name: Build the APK
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 1500M
+        run: |
+          rm -rf third_party/whisper.cpp/models third_party/whisper.cpp/examples third_party/whisper.cpp/bindings third_party/ncnn/examples third_party/ncnn/benchmark third_party/ncnn/python third_party/ncnn/images
+          printf 'storeFile=signing/test.jks\nstorePassword=testbuild\nkeyAlias=test\nkeyPassword=testbuild\n' > signing.properties
+          ./gradlew --no-daemon :app:assembleFossRelease
+          ccache -s | head -8
+          mkdir -p dist
+          cp android/build/outputs/apk/foss/release/*.apk "dist/nolag-android-${GITHUB_RUN_NUMBER}.apk"
+          ls -l dist
+      - name: Publish
+        if: github.event_name == 'push' || inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "android-${GITHUB_RUN_NUMBER}" dist/*.apk --prerelease --target "$GITHUB_SHA" --title "Android test ${GITHUB_RUN_NUMBER}" --notes "$(git log -1 --format=%s)"
