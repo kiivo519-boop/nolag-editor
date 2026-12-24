@@ -38,14 +38,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
     parser.add_argument("--label", required=True)
+    parser.add_argument("--stacks", nargs="+", default=list(STACKS), choices=list(STACKS))
     parser.add_argument("--waits", type=int, nargs="+", default=[0])
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     perf_bench.LENGTH = SECONDS * 1000
     make_video(args.work / "heavy.mp4", 1080, 1920, 30, "testsrc2")
     put(args.work / "heavy.mp4", "heavy.mp4")
-    for stack in STACKS:
-        for wait in args.waits if stack == "user" else args.waits[-1:]:
+    for stack in args.stacks:
+        for wait in args.waits:
             xml = args.work / "heavy.xml"
             xml.write_text(scene(stack, "heavy.mp4", (1080, 1920)))
             put(xml, "heavy.xml")
@@ -55,7 +56,7 @@ def main():
                 "--ei", "bench", SECONDS - 1, "--ei", "benchwait", wait)
             until = time.time() + 150 + wait
             log = ""
-            while time.time() < until and "AMBench : done" not in log and "AMBench: done" not in log:
+            while time.time() < until and '"phase":"play"' not in log:
                 time.sleep(2)
                 log = adb("logcat", "-d", "-s", "AMBench", "AMCache", "AMProxy")
             found = [json.loads(line[line.index("{"):]) for line in log.splitlines() if "AMBench" in line and "{" in line]
@@ -65,7 +66,6 @@ def main():
             if not found:
                 print("%s %s wait %d: no result" % (args.label, stack, wait))
                 print(adb("logcat", "-d", "-t", "60", "*:W"), flush=True)
-                sys.exit(1)
             for r in found:
                 print("%s %s wait %d %s: %.1f fps, frame %.0f ms (p95 %.0f), shown %d of %d, prepared %d" % (
                     args.label, stack, wait, r["phase"], r["previewFps"], r["renderP50"], r["renderP95"], r["distinct"], r["advanced"], r.get("prepared", 0)), flush=True)
