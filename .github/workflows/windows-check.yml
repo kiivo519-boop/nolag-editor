@@ -50,13 +50,21 @@ jobs:
           $r = Start-Process $app -ArgumentList '--render',"$pwd\testdata\scenes\check.xml","$pwd\shots\scene.png",'500' -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
           if (-not $r.WaitForExit(180000)) { $r.Kill(); 'drawing the scene did not finish' }
           "drawing ended with $($r.ExitCode)"; Get-Content out.txt, err.txt -Tail 30
-          $p = Start-Process $app -PassThru
-          foreach ($s in 15, 45) { Start-Sleep 30; Shot "open-$s"; Get-Process | Where-Object ProcessName -like 'SoftMotion*' | Format-Table Id, ProcessName, MainWindowTitle, Responding, @{n='MB';e={[int]($_.WorkingSet64/1MB)}} }
+          $p = Start-Process $app -ArgumentList "$pwd\testdata\scenes\check.xml" -PassThru
+          foreach ($s in 1, 2, 3) { Start-Sleep 25; Shot "open-$s"; [System.Windows.Forms.SendKeys]::SendWait(' '); Get-Process | Where-Object ProcessName -like 'SoftMotion*' | Format-Table Id, ProcessName, MainWindowTitle, Responding, @{n='MB';e={[int]($_.WorkingSet64/1MB)}} }
           if ($p.HasExited) { "it closed by itself with $($p.ExitCode)" }
           Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Directory | Where-Object Name -like '*Motion*' | ForEach-Object { Get-ChildItem $_.FullName -Recurse -File -Include *.log, *.txt -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName; Get-Content $_.FullName -Tail 30 } }
           Get-Process | Where-Object ProcessName -like 'SoftMotion*' | Stop-Process -Force
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-check
-          path: shots
+      - name: Show the pictures
+        if: always()
+        run: |
+          # As text in the log, which is what can be read from where the runs are looked at.
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in Get-ChildItem shots -Filter *.png) {
+            $a = [System.Drawing.Image]::FromFile($f.FullName)
+            $w = [Math]::Min(1000, $a.Width)
+            $b = New-Object System.Drawing.Bitmap $a, $w, ([int]($a.Height * $w / $a.Width))
+            $m = New-Object System.IO.MemoryStream
+            $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            "SHOT $($f.Name)"; [Convert]::ToBase64String($m.ToArray())
+          }
