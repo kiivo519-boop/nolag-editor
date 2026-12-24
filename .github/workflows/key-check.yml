@@ -63,6 +63,11 @@ jobs:
           path: third_party/skia
           key: skia-x64-${{ hashFiles('tools/build_skia.sh', 'tools/build_gn.sh', 'tools/skia_sync.py', 'tools/skia-args.gn', 'tools/skia-patches/*.patch') }}
           fail-on-cache-miss: true
+      - name: Put in the app's entry at Google
+        if: steps.made.outputs.cache-hit != 'true' && matrix.name == 'new'
+        env:
+          GOOGLE_CLIENT: ${{ secrets.GOOGLE_CLIENT }}
+        run: python3 tools/check_codes.py shared/assets
       - name: Build
         if: steps.made.outputs.cache-hit != 'true'
         run: |
