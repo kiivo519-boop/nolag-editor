@@ -1654,7 +1654,10 @@ bool EngineImpl::previewStill(double timeMs, int width, int height, bool accurat
     if (fScene.width <= 0) return false;
     SetCameraView(true);
     const bool made = this->offscreen(width, height, false, [&](SkCanvas* canvas) {
-        canvas->scale((float)width / fScene.width, (float)height / fScene.height);
+        // Whole pixels make the two scales differ a little, and effects are drawn faster when they are the same.
+        const float across = (float)width / fScene.width, down = (float)height / fScene.height, one = std::max(across, down);
+        const bool same = fScene.width * one - width < 1 && fScene.height * one - height < 1;
+        canvas->scale(same ? one : across, same ? one : down);
         const LayerEffects fx = this->layerEffects();
         SetFastShutterBlur(!accurateBlur);
         DrawScene(canvas, fScene, timeMs, this->pictures(), &fx);
