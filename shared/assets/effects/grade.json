@@ -1,0 +1,857 @@
+{
+ "id": "grade",
+ "name": "Color Correction",
+ "category": "color",
+ "since": "5.8.0",
+ "description": "Every color setting in one place: exposure, brightness, contrast, highlights, shadows, temperature, tint, saturation, vibrance and hue, a curve for each channel, and each color on its own. The Color Correction button puts it on one element or on the whole edit.",
+ "params": [
+  {
+   "id": "page",
+   "label": "Section",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Basic",
+    "Curves",
+    "HSL"
+   ]
+  },
+  {
+   "id": "exposure",
+   "label": "Exposure",
+   "type": "float",
+   "default": 0,
+   "min": -2,
+   "max": 2,
+   "step": 0.01,
+   "unit": "EV",
+   "when": {
+    "page": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "brightness",
+   "label": "Brightness",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "contrast",
+   "label": "Contrast",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "highlights",
+   "label": "Highlights",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "shadows",
+   "label": "Shadows",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "temperature",
+   "label": "Temperature",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "tint",
+   "label": "Tint",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "saturation",
+   "label": "Saturation",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "vibrance",
+   "label": "Vibrance",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "hue",
+   "label": "Hue",
+   "type": "float",
+   "default": 0,
+   "min": -180,
+   "max": 180,
+   "step": 1,
+   "unit": "°",
+   "when": {
+    "page": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "channel",
+   "label": "Channel",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "All",
+    "Red",
+    "Green",
+    "Blue"
+   ],
+   "when": {
+    "page": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "allDark",
+   "label": "Dark (25%)",
+   "type": "float",
+   "default": 0.25,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     1
+    ],
+    "channel": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "allMid",
+   "label": "Middle (50%)",
+   "type": "float",
+   "default": 0.5,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     1
+    ],
+    "channel": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "allBright",
+   "label": "Bright (75%)",
+   "type": "float",
+   "default": 0.75,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     1
+    ],
+    "channel": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "redDark",
+   "label": "Dark (25%)",
+   "type": "float",
+   "default": 0.25,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     1
+    ],
+    "channel": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "redMid",
+   "label": "Middle (50%)",
+   "type": "float",
+   "default": 0.5,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     1
+    ],
+    "channel": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "redBright",
+   "label": "Bright (75%)",
+   "type": "float",
+   "default": 0.75,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     1
+    ],
+    "channel": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "greenDark",
+   "label": "Dark (25%)",
+   "type": "float",
+   "default": 0.25,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     1
+    ],
+    "channel": [
+     2
+    ]
+   }
+  },
+  {
+   "id": "greenMid",
+   "label": "Middle (50%)",
+   "type": "float",
+   "default": 0.5,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     1
+    ],
+    "channel": [
+     2
+    ]
+   }
+  },
+  {
+   "id": "greenBright",
+   "label": "Bright (75%)",
+   "type": "float",
+   "default": 0.75,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     1
+    ],
+    "channel": [
+     2
+    ]
+   }
+  },
+  {
+   "id": "blueDark",
+   "label": "Dark (25%)",
+   "type": "float",
+   "default": 0.25,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     1
+    ],
+    "channel": [
+     3
+    ]
+   }
+  },
+  {
+   "id": "blueMid",
+   "label": "Middle (50%)",
+   "type": "float",
+   "default": 0.5,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     1
+    ],
+    "channel": [
+     3
+    ]
+   }
+  },
+  {
+   "id": "blueBright",
+   "label": "Bright (75%)",
+   "type": "float",
+   "default": 0.75,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     1
+    ],
+    "channel": [
+     3
+    ]
+   }
+  },
+  {
+   "id": "range",
+   "label": "Color",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Red",
+    "Orange",
+    "Yellow",
+    "Green",
+    "Cyan",
+    "Blue",
+    "Violet",
+    "Magenta"
+   ],
+   "when": {
+    "page": [
+     2
+    ]
+   }
+  },
+  {
+   "id": "redHue",
+   "label": "Hue",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "redSat",
+   "label": "Saturation",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "redLight",
+   "label": "Lightness",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "orangeHue",
+   "label": "Hue",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "orangeSat",
+   "label": "Saturation",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "orangeLight",
+   "label": "Lightness",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "yellowHue",
+   "label": "Hue",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     2
+    ]
+   }
+  },
+  {
+   "id": "yellowSat",
+   "label": "Saturation",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     2
+    ]
+   }
+  },
+  {
+   "id": "yellowLight",
+   "label": "Lightness",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     2
+    ]
+   }
+  },
+  {
+   "id": "greenHue",
+   "label": "Hue",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     3
+    ]
+   }
+  },
+  {
+   "id": "greenSat",
+   "label": "Saturation",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     3
+    ]
+   }
+  },
+  {
+   "id": "greenLight",
+   "label": "Lightness",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     3
+    ]
+   }
+  },
+  {
+   "id": "cyanHue",
+   "label": "Hue",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     4
+    ]
+   }
+  },
+  {
+   "id": "cyanSat",
+   "label": "Saturation",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     4
+    ]
+   }
+  },
+  {
+   "id": "cyanLight",
+   "label": "Lightness",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     4
+    ]
+   }
+  },
+  {
+   "id": "blueHue",
+   "label": "Hue",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     5
+    ]
+   }
+  },
+  {
+   "id": "blueSat",
+   "label": "Saturation",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     5
+    ]
+   }
+  },
+  {
+   "id": "blueLight",
+   "label": "Lightness",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     5
+    ]
+   }
+  },
+  {
+   "id": "violetHue",
+   "label": "Hue",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     6
+    ]
+   }
+  },
+  {
+   "id": "violetSat",
+   "label": "Saturation",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     6
+    ]
+   }
+  },
+  {
+   "id": "violetLight",
+   "label": "Lightness",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     6
+    ]
+   }
+  },
+  {
+   "id": "magentaHue",
+   "label": "Hue",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     7
+    ]
+   }
+  },
+  {
+   "id": "magentaSat",
+   "label": "Saturation",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     7
+    ]
+   }
+  },
+  {
+   "id": "magentaLight",
+   "label": "Lightness",
+   "type": "float",
+   "default": 0,
+   "min": -1,
+   "max": 1,
+   "step": 0.01,
+   "percent": true,
+   "when": {
+    "page": [
+     2
+    ],
+    "range": [
+     7
+    ]
+   }
+  }
+ ],
+ "sksl": "uniform shader image;\nuniform float2 size;\nuniform float time;\nuniform float page;\nuniform float exposure;\nuniform float brightness;\nuniform float contrast;\nuniform float highlights;\nuniform float shadows;\nuniform float temperature;\nuniform float tint;\nuniform float saturation;\nuniform float vibrance;\nuniform float hue;\nuniform float channel;\nuniform float allDark;\nuniform float allMid;\nuniform float allBright;\nuniform float redDark;\nuniform float redMid;\nuniform float redBright;\nuniform float greenDark;\nuniform float greenMid;\nuniform float greenBright;\nuniform float blueDark;\nuniform float blueMid;\nuniform float blueBright;\nuniform float range;\nuniform float redHue;\nuniform float redSat;\nuniform float redLight;\nuniform float orangeHue;\nuniform float orangeSat;\nuniform float orangeLight;\nuniform float yellowHue;\nuniform float yellowSat;\nuniform float yellowLight;\nuniform float greenHue;\nuniform float greenSat;\nuniform float greenLight;\nuniform float cyanHue;\nuniform float cyanSat;\nuniform float cyanLight;\nuniform float blueHue;\nuniform float blueSat;\nuniform float blueLight;\nuniform float violetHue;\nuniform float violetSat;\nuniform float violetLight;\nuniform float magentaHue;\nuniform float magentaSat;\nuniform float magentaLight;\nfloat hat(float x, float a, float c, float b) { return clamp(min((x - a) / (c - a), (b - x) / (b - c)), 0.0, 1.0); }\nfloat2 slopes(float d, float m0, float m1) {\n    if (abs(d) < 0.00001) return float2(0.0);\n    float2 k = float2(m0, m1) / d;\n    float s = dot(k, k);\n    return float2(m0, m1) * (s > 9.0 ? 3.0 / sqrt(s) : 1.0);\n}\nfloat bend(float x, float p1, float p2, float p3) {\n    float4 d = float4(p1, p2 - p1, p3 - p2, 1.0 - p3) * 4.0;\n    float a = d.x * d.y <= 0.0 ? 0.0 : (d.x + d.y) * 0.5;\n    float b = d.y * d.z <= 0.0 ? 0.0 : (d.y + d.z) * 0.5;\n    float c = d.z * d.w <= 0.0 ? 0.0 : (d.z + d.w) * 0.5;\n    float2 s0 = slopes(d.x, d.x, a);\n    float2 s1 = slopes(d.y, s0.y, b);\n    float2 s2 = slopes(d.z, s1.y, c);\n    float2 s3 = slopes(d.w, s2.y, d.w);\n    float i = min(floor(x * 4.0), 3.0);\n    float t = x * 4.0 - i;\n    float y0 = i < 0.5 ? 0.0 : (i < 1.5 ? p1 : (i < 2.5 ? p2 : p3));\n    float y1 = i < 0.5 ? p1 : (i < 1.5 ? p2 : (i < 2.5 ? p3 : 1.0));\n    float2 m = i < 0.5 ? s0 : (i < 1.5 ? s1 : (i < 2.5 ? s2 : s3));\n    float t2 = t * t;\n    float t3 = t2 * t;\n    return clamp((2.0 * t3 - 3.0 * t2 + 1.0) * y0 + (t3 - 2.0 * t2 + t) * 0.25 * m.x + (3.0 * t2 - 2.0 * t3) * y1 + (t3 - t2) * 0.25 * m.y, 0.0, 1.0);\n}\nfloat light(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }\nhalf4 main(float2 xy) {\n    half4 src = image.eval(xy);\n    if (src.a <= 0.0) return src;\n    float3 c = float3(src.rgb) / float(src.a);\n    c *= exp2(exposure);\n    c *= float3(1.0 + 0.3 * temperature + 0.1 * tint, 1.0 - 0.25 * tint, 1.0 - 0.3 * temperature + 0.1 * tint);\n    float l = light(c);\n    c += (shadows * (1.0 - smoothstep(0.0, 0.55, l)) + highlights * smoothstep(0.45, 1.0, l)) * 0.35;\n    c += brightness * 0.3;\n    c = (c - 0.5) * (1.0 + contrast) + 0.5;\n    l = light(c);\n    float grey = max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b);\n    c = clamp(mix(float3(l), c, max(1.0 + saturation + vibrance * (1.0 - clamp(grey, 0.0, 1.0)), 0.0)), 0.0, 1.0);\n    float tuned = abs(redHue) + abs(redSat) + abs(redLight) + abs(orangeHue) + abs(orangeSat) + abs(orangeLight) + abs(yellowHue) + abs(yellowSat) + abs(yellowLight) + abs(greenHue) + abs(greenSat) + abs(greenLight) + abs(cyanHue) + abs(cyanSat) + abs(cyanLight) + abs(blueHue) + abs(blueSat) + abs(blueLight) + abs(violetHue) + abs(violetSat) + abs(violetLight) + abs(magentaHue) + abs(magentaSat) + abs(magentaLight);\n    if (abs(hue) + tuned > 0.0005) {\n        float top = max(max(c.r, c.g), c.b);\n        float gap = top - min(min(c.r, c.g), c.b);\n        float deg = gap < 0.0001 ? 0.0 : 60.0 * (top == c.r ? mod((c.g - c.b) / gap + 6.0, 6.0) : (top == c.g ? (c.b - c.r) / gap + 2.0 : (c.r - c.g) / gap + 4.0));\n        float full = top < 0.0001 ? 0.0 : gap / top;\n        float3 tune = float3(0.0);\n        tune += float3(redHue, redSat, redLight) * hat(deg < 180.0 ? deg + 360.0 : deg, 300.0, 360.0, 390.0);\n        tune += float3(orangeHue, orangeSat, orangeLight) * hat(deg, 0.0, 30.0, 60.0);\n        tune += float3(yellowHue, yellowSat, yellowLight) * hat(deg, 30.0, 60.0, 120.0);\n        tune += float3(greenHue, greenSat, greenLight) * hat(deg, 60.0, 120.0, 180.0);\n        tune += float3(cyanHue, cyanSat, cyanLight) * hat(deg, 120.0, 180.0, 240.0);\n        tune += float3(blueHue, blueSat, blueLight) * hat(deg, 180.0, 240.0, 270.0);\n        tune += float3(violetHue, violetSat, violetLight) * hat(deg, 240.0, 270.0, 300.0);\n        tune += float3(magentaHue, magentaSat, magentaLight) * hat(deg, 270.0, 300.0, 360.0);\n        tune *= smoothstep(0.02, 0.2, full);\n        deg = mod(deg + hue + tune.x * 30.0 + 720.0, 360.0) / 60.0;\n        full = clamp(full * (1.0 + tune.y), 0.0, 1.0);\n        top = clamp(top * (1.0 + tune.z * 0.6), 0.0, 1.0);\n        c = top * mix(float3(1.0), clamp(abs(mod(deg + float3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0), full);\n    }\n    if (abs(allDark - 0.25) + abs(allMid - 0.5) + abs(allBright - 0.75) > 0.0005) c = float3(bend(c.r, allDark, allMid, allBright), bend(c.g, allDark, allMid, allBright), bend(c.b, allDark, allMid, allBright));\n    if (abs(redDark - 0.25) + abs(redMid - 0.5) + abs(redBright - 0.75) > 0.0005) c.r = bend(c.r, redDark, redMid, redBright);\n    if (abs(greenDark - 0.25) + abs(greenMid - 0.5) + abs(greenBright - 0.75) > 0.0005) c.g = bend(c.g, greenDark, greenMid, greenBright);\n    if (abs(blueDark - 0.25) + abs(blueMid - 0.5) + abs(blueBright - 0.75) > 0.0005) c.b = bend(c.b, blueDark, blueMid, blueBright);\n    return half4(half3(c) * src.a, src.a);\n}\n"
+}

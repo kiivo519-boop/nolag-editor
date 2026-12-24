@@ -3698,4 +3698,7 @@
     <string name="cloud_newer">На іншому пристрої є новіші зміни «%1$s». Закрий проєкт, щоб їх отримати</string>
     <string name="cloud_small_title">Оригінали ще в дорозі</string>
     <string name="cloud_small_text">Поки що тут лише малі копії цих файлів, і відео вийде менш чітким:\n%1$s</string>
+    <string name="grade_title">Корекція кольору</string>
+    <string name="grade_this">Лише на цей елемент</string>
+    <string name="grade_everything">На весь едіт</string>
 </resources>

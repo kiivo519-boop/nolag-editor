@@ -319,7 +319,7 @@ const std::unordered_map<std::string_view, std::vector<std::string_view>>& ZoomS
         {"absent.vortexblur", {}}, {"absent.warmglow", {"blur"}}, {"absent.warpblur", {}}, {"absent.wavewarp", {}}, {"absent.wipe", {}},
         {"absent.breakcore", {}}, {"absent.deepglow", {"blur"}}, {"absent.fireaura", {}},
         {"absent.liveoutline", {"width"}}, {"absent.neonaura", {"width"}}, {"absent.schizomax", {}}, {"absent.strobe", {}},
-        {"absent.blobtrack", {"width", "textSize"}}, {"absent.fabric", {}}, {"absent.hitpresets", {}},
+        {"absent.blobtrack", {"width", "textSize"}}, {"absent.fabric", {}}, {"absent.grade", {}}, {"absent.hitpresets", {}},
     };
     return kSafe;
 }

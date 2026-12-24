@@ -5,7 +5,7 @@ cutp=np.load('/tmp/fx/parrot_cut.npy'); full=np.load('/tmp/fx/parrot.npy')
 sea=np.dstack([np.array(Image.open(T/'beatflash.hero.avif').convert('RGB').resize((720,720))),np.full((720,720),255,np.uint8)])
 bg=np.zeros((720,720,3),np.float32)+np.array([38,40,50]); bg[::60,:]=[60,64,78]; bg[:,::60]=[60,64,78]
 J={'schizomax':(full,dict(chaos=70)),'breakcore':(full,{}),'strobe':(full,dict(frequency=2,alternate=1,length_=.35)),'fireaura':(cutp,{}),'neonaura':(cutp,{}),
-'liveoutline':(cutp,dict(style=1,width=20)),'blobtrack':(full,dict(textSize=30,width=4,density=3)),'fabric':(full,dict(threads=46,strength=2,lights=.6)),'hitpresets':(full,dict(kind=17))}
+'liveoutline':(cutp,dict(style=1,width=20)),'blobtrack':(full,dict(textSize=30,width=4,density=3)),'fabric':(full,dict(threads=46,strength=2,lights=.6)),'hitpresets':(full,dict(kind=17)),'grade':(full,dict(contrast=.25,shadows=.25,temperature=-.35,vibrance=.7,yellowHue=-.5,orangeHue=-.3,allDark=.2))}
 import build
 READY={'hitpresets.'+build.slug(n[0]):(full,dict(kind=i)) for i,n in enumerate(build.KINDS)}
 J.update(READY)
@@ -25,6 +25,7 @@ def frames(n,src,o,fps):
             if px in oo: oo[px]*=384/720
         if n=='neonaura': oo['width']=6
         if n=='fabric': oo['strength']*=min(1,max(0,1.3*np.sin(t*np.pi/2)))
+        if n=='grade': oo={k:v*(1 if k=='allDark' else (.5-.5*np.cos(t*np.pi))*1.3) for k,v in oo.items()}
         r=onbg(run(n.split('.')[0],small,oo,**kw),cv2.resize(bg,(384,384),interpolation=cv2.INTER_AREA)); out.append(Image.fromarray(r).resize((192,192),Image.LANCZOS))
     return out
 def one(n):

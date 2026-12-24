@@ -14,7 +14,7 @@ class EffectTranslationTest {
     private fun shape(c: EffectCatalog) = c.definitions.map { d -> Triple(d.id, d.category, d.params.map { Triple(it.id, it.default, it.options.size) }) }
 
     /** The fork's own effects have Russian and Ukrainian names; other languages show their English ones, as [missingTranslationsFallBackToEnglish] checks. */
-    private val forkEffects = setOf("schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack", "fabric", "hitpresets")
+    private val forkEffects = setOf("schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack", "fabric", "hitpresets", "grade")
     private val forkLanguages = setOf("ru", "uk")
 
     @Test fun helpPagesAreNamedAfterTheEnglishName() {

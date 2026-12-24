@@ -53,6 +53,33 @@ KINDS = [  # English, Russian, Ukrainian; the last two need the blurred copies
     ("VHS Break", "VHS-срыв", "VHS-зрив"), ("Film Look", "Кинокадр", "Кінокадр"), ("Glow Hit", "Свечение", "Світіння"), ("Explosion", "Взрыв", "Вибух"),
 ]
 
+SIGNED = lambda id, en, ru, uk, **more: f(id, en, ru, uk, 0, -1, 1, percent=True, **more)
+HUES = [("red", "Red", "Красный", "Червоний"), ("orange", "Orange", "Оранжевый", "Помаранчевий"), ("yellow", "Yellow", "Жёлтый", "Жовтий"), ("green", "Green", "Зелёный", "Зелений"),
+        ("cyan", "Cyan", "Голубой", "Блакитний"), ("blue", "Blue", "Синий", "Синій"), ("violet", "Violet", "Фиолетовый", "Фіолетовий"), ("magenta", "Magenta", "Пурпурный", "Пурпуровий")]
+CURVES = [("all", "All", "Все", "Усі"), ("red", "Red", "Красный", "Червоний"), ("green", "Green", "Зелёный", "Зелений"), ("blue", "Blue", "Синий", "Синій")]
+GRADE = [
+    choice("page", "Section", "Раздел", "Розділ", 0, [("Basic", "Основное", "Основне"), ("Curves", "Кривые", "Криві"), ("HSL", "HSL", "HSL")]),
+    *[(dict(p[0], when={"page": [0]}), *p[1:]) for p in [
+        f("exposure", "Exposure", "Экспозиция", "Експозиція", 0, -2, 2, unit="EV"),
+        SIGNED("brightness", "Brightness", "Яркость", "Яскравість"),
+        SIGNED("contrast", "Contrast", "Контраст", "Контраст"),
+        SIGNED("highlights", "Highlights", "Светлые участки", "Світлі ділянки"),
+        SIGNED("shadows", "Shadows", "Тени", "Тіні"),
+        SIGNED("temperature", "Temperature", "Температура", "Температура"),
+        SIGNED("tint", "Tint", "Тинт", "Тинт"),
+        SIGNED("saturation", "Saturation", "Насыщенность", "Насиченість"),
+        SIGNED("vibrance", "Vibrance", "Сочность", "Соковитість"),
+        f("hue", "Hue", "Оттенок", "Відтінок", 0, -180, 180, 1, unit="°"),
+    ]],
+    choice("channel", "Channel", "Канал", "Канал", 0, [c[1:] for c in CURVES], when={"page": [1]}),
+    *[f(c[0] + id, en, ru, uk, at, 0, 1, percent=True, when={"page": [1], "channel": [i]}) for i, c in enumerate(CURVES)
+      for id, en, ru, uk, at in (("Dark", "Dark (25%)", "Тёмные (25%)", "Темні (25%)", 0.25), ("Mid", "Middle (50%)", "Середина (50%)", "Середина (50%)", 0.5),
+                                 ("Bright", "Bright (75%)", "Светлые (75%)", "Світлі (75%)", 0.75))],
+    choice("range", "Color", "Цвет", "Колір", 0, [h[1:] for h in HUES], when={"page": [2]}),
+    *[SIGNED(h[0] + id, en, ru, uk, when={"page": [2], "range": [i]}) for i, h in enumerate(HUES)
+      for id, en, ru, uk in (("Hue", "Hue", "Оттенок", "Відтінок"), ("Sat", "Saturation", "Насыщенность", "Насиченість"), ("Light", "Lightness", "Яркость", "Яскравість"))],
+]
+
 EFFECTS = [
     dict(id="schizomax", name="Schizomax", ru="Шизомакс", uk="Шизомакс", category="distort", after="glitch",
          description="One dial from 0 to 100: the further it goes, the wilder the shake, zoom, color split, glitch, fisheye, acid colors and inversion get." + MARKS,
@@ -189,6 +216,12 @@ EFFECTS = [
          presets=KINDS,
          passes=[("lit", S.HITS_BRIGHT, 4, "kind", 15.5), ("soft", S.bloom("lit", 0.015), 4, "kind", 15.5), ("broad", S.bloom("soft", 0.06), 8, "kind", 15.5)],
          sksl=S.HITS),
+    dict(id="grade", name="Color Correction", ru="Цветокоррекция", uk="Корекція кольору", category="color", after="coloradjust",
+         description="Every color setting in one place: exposure, brightness, contrast, highlights, shadows, temperature, tint, saturation, vibrance and hue, a curve for each channel, and each color on its own. The Color Correction button puts it on one element or on the whole edit.",
+         dru="Все настройки цвета в одном месте: экспозиция, яркость, контраст, светлые участки, тени, температура, тинт, насыщенность, сочность и оттенок, кривая для каждого канала и каждый цвет отдельно. Кнопка «Цветокоррекция» ставит его на один элемент или на весь эдит.",
+         duk="Усі налаштування кольору в одному місці: експозиція, яскравість, контраст, світлі ділянки, тіні, температура, тинт, насиченість, соковитість і відтінок, крива для кожного каналу та кожен колір окремо. Кнопка «Корекція кольору» ставить його на один елемент або на весь едіт.",
+         params=GRADE,
+         sksl=S.GRADE),
 ]
 
 INPUTS = ["time", "cycles", "beat", "beatTime", "beatIndex", "drawn"]

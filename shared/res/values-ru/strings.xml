@@ -3698,4 +3698,7 @@
     <string name="cloud_newer">На другом устройстве есть правки «%1$s» новее. Закрой проект, чтобы их получить</string>
     <string name="cloud_small_title">Оригиналы ещё в пути</string>
     <string name="cloud_small_text">Пока здесь только маленькие копии этих файлов, и видео выйдет менее чётким:\n%1$s</string>
+    <string name="grade_title">Цветокоррекция</string>
+    <string name="grade_this">Только на этот элемент</string>
+    <string name="grade_everything">На весь эдит</string>
 </resources>

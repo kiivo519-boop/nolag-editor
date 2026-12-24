@@ -3645,4 +3645,7 @@
     <string name="cloud_newer">“%1$s” has newer changes on your other device. Close the project to get them</string>
     <string name="cloud_small_title">Originals are still on their way</string>
     <string name="cloud_small_text">These files are here only as small copies so far, so the video would come out less sharp:\n%1$s</string>
+    <string name="grade_title">Color Correction</string>
+    <string name="grade_this">This element only</string>
+    <string name="grade_everything">The whole edit</string>
 </resources>

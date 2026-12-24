@@ -178,6 +178,11 @@ jobs:
             tap "Kept project" 10; shot editor; tap "box" 4 || tap "Box" 4; shot picked; words
             tap "Presets" 5; shot presets; tap "Combo Hit" 5; shot combo; tap "Apply" 6; shot applied; words
             sleep 5; adb shell run-as $P cat files/projects/11111111-2222-3333-4444-555555555555.xml | grep -o 'absent.hitpresets.\{0,300\}'
+            # Color correction: of everything with nothing chosen, then of one element; a second press opens the same one.
+            again() { adb shell am force-stop $P; adb shell am start -n $P/app.absentmotion.MainActivity --es onboarding done > /dev/null; sleep 15; tap "Kept project" 8; }
+            again; shot nothing-chosen; tap "Color Correction" 5; shot grade-all; words
+            again; tap "Color Correction" 5; words; again; tap "box" 4; tap "Color Correction" 3; shot grade-menu; tap "This element only" 4; shot grade-one; words
+            sleep 5; adb shell run-as $P cat files/projects/11111111-2222-3333-4444-555555555555.xml | grep -oE '<shape [^>]*>|<effect id="[^"]*"'
             adb shell run-as $P ls files/projects; adb logcat -d -s AndroidRuntime:E | tail; pictures; exit 0
           fi
           list > before.txt; cat before.txt

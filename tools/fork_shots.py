@@ -8,7 +8,7 @@ from heavy_bench import DEVICE_DIR, added, put
 from perf_bench import PKG, adb
 
 HERE = Path(__file__).resolve().parent / "fork_effects"
-EFFECTS = ["schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack", "fabric", "hitpresets"]
+EFFECTS = ["schizomax", "breakcore", "strobe", "fireaura", "neonaura", "liveoutline", "blobtrack", "fabric", "hitpresets", "grade"]
 
 # Effects on top of each other, to see that drawing what lies below only once changes the time and not the picture.
 STACKED = {
@@ -71,6 +71,9 @@ def times(out, cases=None):
     alone["both"] = one("deepglow") + one("autoshake")
     alone["by-hand"] = one("bumpmap2") + one("noise") + one("sharpen")  # what the woven look took before there was an effect for it
     alone.update({"set-" + str(kind): '<effect id="absent.hitpresets"><property name="kind" type="float" value="%d"/></effect>' % kind for kind in (0, 6, 14, 15, 17)})
+    over = '</shape><shape id="2" label="b" startTime="0" endTime="2999" fillType="color" s=".rect"><transform><location value="540,540,0"/></transform><fillColor value="#ffffffff"/><property name="size" type="vec2" value="540,540"/><effect id="absent.backdrop"><property name="mask" type="bool" value="false"/></effect>'
+    changed = '<effect id="absent.grade">%s</effect>' % "".join('<property name="%s" type="float" value="%s"/>' % v for v in (("exposure", 0.3), ("shadows", 0.4), ("temperature", 0.3), ("vibrance", 0.5), ("allDark", 0.2), ("blueHue", 0.4)))
+    alone.update({"grade-changed": changed, "grade-over-all": over + changed, "color-chain-over-all": over + "".join(one(e) for e in ("exposure", "highlightshadow", "temperature", "coloradjust", "hsl"))})
     cases = cases or alone
     lines = []
     for name, effects in cases.items():

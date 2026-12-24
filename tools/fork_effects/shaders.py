@@ -827,3 +827,73 @@ half4 main(float2 xy) {
     return half4(half3(clamp(col, 0.0, 1.0) * alpha), half(alpha));
 }
 """
+
+# Beatframe's colour correction in one pass. Everything is worked out from the pixel alone, so it is drawn together with other colour effects.
+GRADE_HUES = [("red", 360, 300, 390), ("orange", 30, 0, 60), ("yellow", 60, 30, 120), ("green", 120, 60, 180),
+              ("cyan", 180, 120, 240), ("blue", 240, 180, 270), ("violet", 270, 240, 300), ("magenta", 300, 270, 360)]
+GRADE_CURVES = ["all", "red", "green", "blue"]
+
+
+def _grade():
+    near = "".join(f"        tune += float3({n}Hue, {n}Sat, {n}Light) * hat({'deg < 180.0 ? deg + 360.0 : deg' if n == 'red' else 'deg'}, {a}.0, {c}.0, {b}.0);\n" for n, c, a, b in GRADE_HUES)
+    used = " + ".join(f"abs({n}Hue) + abs({n}Sat) + abs({n}Light)" for n, *_ in GRADE_HUES)
+    bent = lambda c: f"abs({c}Dark - 0.25) + abs({c}Mid - 0.5) + abs({c}Bright - 0.75) > 0.0005"
+    return """float hat(float x, float a, float c, float b) { return clamp(min((x - a) / (c - a), (b - x) / (b - c)), 0.0, 1.0); }
+float2 slopes(float d, float m0, float m1) {
+    if (abs(d) < 0.00001) return float2(0.0);
+    float2 k = float2(m0, m1) / d;
+    float s = dot(k, k);
+    return float2(m0, m1) * (s > 9.0 ? 3.0 / sqrt(s) : 1.0);
+}
+float bend(float x, float p1, float p2, float p3) {
+    float4 d = float4(p1, p2 - p1, p3 - p2, 1.0 - p3) * 4.0;
+    float a = d.x * d.y <= 0.0 ? 0.0 : (d.x + d.y) * 0.5;
+    float b = d.y * d.z <= 0.0 ? 0.0 : (d.y + d.z) * 0.5;
+    float c = d.z * d.w <= 0.0 ? 0.0 : (d.z + d.w) * 0.5;
+    float2 s0 = slopes(d.x, d.x, a);
+    float2 s1 = slopes(d.y, s0.y, b);
+    float2 s2 = slopes(d.z, s1.y, c);
+    float2 s3 = slopes(d.w, s2.y, d.w);
+    float i = min(floor(x * 4.0), 3.0);
+    float t = x * 4.0 - i;
+    float y0 = i < 0.5 ? 0.0 : (i < 1.5 ? p1 : (i < 2.5 ? p2 : p3));
+    float y1 = i < 0.5 ? p1 : (i < 1.5 ? p2 : (i < 2.5 ? p3 : 1.0));
+    float2 m = i < 0.5 ? s0 : (i < 1.5 ? s1 : (i < 2.5 ? s2 : s3));
+    float t2 = t * t;
+    float t3 = t2 * t;
+    return clamp((2.0 * t3 - 3.0 * t2 + 1.0) * y0 + (t3 - 2.0 * t2 + t) * 0.25 * m.x + (3.0 * t2 - 2.0 * t3) * y1 + (t3 - t2) * 0.25 * m.y, 0.0, 1.0);
+}
+float light(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
+half4 main(float2 xy) {
+    half4 src = image.eval(xy);
+    if (src.a <= 0.0) return src;
+    float3 c = float3(src.rgb) / float(src.a);
+    c *= exp2(exposure);
+    c *= float3(1.0 + 0.3 * temperature + 0.1 * tint, 1.0 - 0.25 * tint, 1.0 - 0.3 * temperature + 0.1 * tint);
+    float l = light(c);
+    c += (shadows * (1.0 - smoothstep(0.0, 0.55, l)) + highlights * smoothstep(0.45, 1.0, l)) * 0.35;
+    c += brightness * 0.3;
+    c = (c - 0.5) * (1.0 + contrast) + 0.5;
+    l = light(c);
+    float grey = max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b);
+    c = clamp(mix(float3(l), c, max(1.0 + saturation + vibrance * (1.0 - clamp(grey, 0.0, 1.0)), 0.0)), 0.0, 1.0);
+    float tuned = """ + used + """;
+    if (abs(hue) + tuned > 0.0005) {
+        float top = max(max(c.r, c.g), c.b);
+        float gap = top - min(min(c.r, c.g), c.b);
+        float deg = gap < 0.0001 ? 0.0 : 60.0 * (top == c.r ? mod((c.g - c.b) / gap + 6.0, 6.0) : (top == c.g ? (c.b - c.r) / gap + 2.0 : (c.r - c.g) / gap + 4.0));
+        float full = top < 0.0001 ? 0.0 : gap / top;
+        float3 tune = float3(0.0);
+""" + near + """        tune *= smoothstep(0.02, 0.2, full);
+        deg = mod(deg + hue + tune.x * 30.0 + 720.0, 360.0) / 60.0;
+        full = clamp(full * (1.0 + tune.y), 0.0, 1.0);
+        top = clamp(top * (1.0 + tune.z * 0.6), 0.0, 1.0);
+        c = top * mix(float3(1.0), clamp(abs(mod(deg + float3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0), full);
+    }
+    if (""" + bent("all") + """) c = float3(bend(c.r, allDark, allMid, allBright), bend(c.g, allDark, allMid, allBright), bend(c.b, allDark, allMid, allBright));
+""" + "".join(f"    if ({bent(n)}) c.{ch} = bend(c.{ch}, {n}Dark, {n}Mid, {n}Bright);\n" for n, ch in (("red", "r"), ("green", "g"), ("blue", "b"))) + """    return half4(half3(c) * src.a, src.a);
+}
+"""
+
+
+GRADE = _grade()

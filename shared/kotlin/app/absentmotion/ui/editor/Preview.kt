@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import app.absentmotion.editor.gradesAll
 import app.absentmotion.editor.PreviewCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -916,9 +917,9 @@ internal suspend fun EditorState.tapTarget(x: Float, y: Float): Long {
     val hit = engine.hitTest(x, y, time)
     val list = scene.layers
     val index = list.indexOfFirst { it.id == hit }
-    if (index < 0 || !list[index].locked) return hit
+    if (index < 0 || !list[index].locked && !list[index].gradesAll) return hit
     for (layer in list.subList(0, index).asReversed()) {
-        if (layer.locked || !layer.activeAt(time) || layer.kind in setOf("nullobj", "camera", "light", "audio")) continue
+        if (layer.locked || layer.gradesAll || !layer.activeAt(time) || layer.kind in setOf("nullobj", "camera", "light", "audio")) continue
         val quad = engine.layerQuad(layer.id, time) ?: continue
         if (inside(List(4) { Offset(quad[2 * it], quad[2 * it + 1]) }, Offset(x, y))) return layer.id
     }

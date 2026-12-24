@@ -5,6 +5,7 @@
  "hsl",
  "brightnesscontrast",
  "coloradjust",
+ "grade",
  "solid",
  "backdrop",
  "gradientoverlay",
