@@ -202,7 +202,7 @@ object VideoProxies {
             val made = if (PlatformFeatures.desktop) {
                 val (width, height) = ProxyRules.size(info.width, info.height, LIGHT_SIDE, true)
                 makeProxyOnDesktop(uri, out, width, height, ProxyRules.bitrate(width, height, info.fps), info.durationUs, { waitWhilePlaying(cancelled); cancelled() }, {}, sound = true)
-            } else app.absentmotion.ai.AudioCopy(context, uri).use { sound ->
+            } else AudioCopy(context, uri).use { sound ->
                 transcode(context, uri, out, cancelled, plan = { w, h, fps -> proxyPlan(w, h, fps, LIGHT_SIDE, true) }, rotation = info.rotation, sound = sound, hold = { waitWhilePlaying(cancelled) }, progress = {})
             }
             made && !cancelled() && ProxyRules.sameFrames(VideoSources.timestamps(context, uri), VideoSources.timestamps(context, Uri.fromFile(out).toString()))
