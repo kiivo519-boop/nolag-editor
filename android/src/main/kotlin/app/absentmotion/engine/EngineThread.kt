@@ -840,15 +840,17 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     suspend fun backgroundFrames(document: Scene, accept: () -> Boolean, block: suspend (suspend (Int, Int, Int, Boolean) -> ByteArray?) -> Unit): Boolean {
         ensureEffects()
         if (closed || playing || mediaJob?.isActive == true || fontJob?.isActive == true || effectJob?.isActive == true || !accept() || !captureLock.tryLock()) return false
+        // Play cancels this at any point, and leaving a withContext that changes the thread throws then: whatever is taken is noted inside and given back inside.
+        var taken = false
         try {
-            val started = withContext(dispatcher) {
-                if (closed || capturing || playing || target == 0L || mediaScene != document || !accept()) return@withContext false
-                applyPending()
-                capturing = true
-                true
-            }
-            if (!started) return false
             try {
+                withContext(dispatcher) {
+                    if (closed || capturing || playing || target == 0L || mediaScene != document || !accept()) return@withContext
+                    applyPending()
+                    capturing = true
+                    taken = true
+                }
+                if (!taken) return false
                 videos?.background(true)
                 block { timeMs, width, height, accurateBlur ->
                     suspend fun draw(): ByteArray? = withContext(dispatcher) {
@@ -864,13 +866,13 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     made
                 }
             } finally {
-                withContext(NonCancellable + dispatcher) {
+                if (taken) withContext(NonCancellable + dispatcher) {
                     droppedVideoWhileCapturing = false
                     capturing = false
+                    videos?.background(false)
                     if (!closed) prepareTextTime(requestedView?.timeMs ?: 0)
+                    requestRender()
                 }
-                videos?.background(false)
-                requestRender()
             }
             return true
         } finally {
