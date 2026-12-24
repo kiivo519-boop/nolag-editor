@@ -15,8 +15,6 @@ third-party notices file is generated from it.
   `googlechrome`, `apple`, `linux`, `ios`).
 - **Material Symbols** (https://github.com/google/material-design-icons, Apache-2.0): none are used.
 - **Own drawing**: made for AbsentMotion from circles, lines, rectangles and arcs; Apache-2.0 like the rest of the code (GPL-3.0 in 5.0 to 5.4.6).
-- **Toji Motion logo** (`shared/assets/effect-packs/toji-motion.png`): the modder Toji Motion's own logo, shown only on the tile of
-  their effect pack in More Effects to name it; supplied by the project owner for that use.
 - AE Studio, AE Compositor and AE Classic pictures (shared/assets/effect-packs/studio-fx.png, compositor-fx.png, classic-fx.png): each pack's cover effect rendered on the CC0 effect thumbnail photographs listed in THIRD_PARTY_NOTICES.md (section 4, "Effect thumbnail photos").
 - **AE pack icon** (`shared/assets/effect-packs/ae.png`): own drawing made for AbsentMotion from geometric shapes and gradients; Apache-2.0 like the rest of the code.
 - **Object Tracking effect picture** (`shared/assets/effects/thumb/objecttrack.webp` and `android/src/compat/slow-assets/effects/thumb/objecttrack.webp`): frames from "Bear inside Mammoth Lakes Library" by the Mono County Office of Education, public domain, https://commons.wikimedia.org/wiki/File:Bear_inside_Mammoth_Lakes_Library.webm, with the app's own tracker box drawn on it.
@@ -39,7 +37,7 @@ listing and the README; the macOS and Linux icons keep their own padded frame.
 | --- | --- |
 | Lucide only | 175 |
 | Lucide shapes plus own parts | 8 |
-| Own drawing only | 46 |
+| Own drawing only | 48 |
 | Tabler | 2 |
 | Simple Icons | 1 |
 | Material Symbols | 0 |
@@ -51,8 +49,14 @@ listing and the README; the macOS and Linux icons keep their own padded frame.
 | File | What | Source | Licence |
 | --- | --- | --- | --- |
 | `android/src/main/res/drawable/ic_launcher_foreground.xml` | adaptive icon mark | own drawing (`tools/icon/make_icon.py`) | Apache-2.0 (own) |
-| `android/src/main/res/drawable/ic_launcher_background.xml` | flat colour #FF5A36 | own | Apache-2.0 (own) |
+| `android/src/main/res/drawable/ic_launcher_background.xml` | flat colour #5A4FE0 | own | Apache-2.0 (own) |
 | `tools/icon/mark.svg` | the mark on its background | own drawing | Apache-2.0 (own) |
+
+## This fork (Soft Motion)
+
+The launcher mark, the `Frames` and `Onion` icons in `DrawingIcons.kt` and the pictures of the effects Schizomax, Breakcore, Strobe,
+Fire Aura, Neon Aura, Live Outline and Blob Tracking are own work, Apache-2.0. The effect pictures are renders (`tools/fork_effects/thumbs.py`)
+on the CC0 parrot photograph already listed in `THIRD_PARTY_NOTICES.md`. The Toji Motion and Ultra Motion logos are not shipped in this fork.
 
 ## Icons
 

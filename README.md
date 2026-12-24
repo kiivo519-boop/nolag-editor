@@ -1,3 +1,18 @@
+# Soft Motion (working name)
+
+A private fork of [AbsentMotion](https://github.com/Comett1225/AbsentMotion) 5.7.1. Same interface, for a weak phone and for Windows:
+
+- heavy effects play smoothly on phones: lighter automatic preview, 480p copies of videos, heavy frames prepared in the background
+- effects of its own: Schizomax, Breakcore, Strobe, Fire Aura, Neon Aura, Live Outline, Blob Tracking (`tools/fork_effects/`)
+- the music's beats are marked by themselves when an effect that follows them is added
+- frame-by-frame drawing with an onion skin
+
+The sources keep the name AbsentMotion so its new versions merge easily; `brand/brand.properties` and `tools/brand.py` put this app's
+name, id, version and logo in just before a build. Based on AbsentMotion by the AbsentMotion authors, Apache-2.0; see `NOTICE`.
+Builds: `.github/workflows/android.yml`, `windows.yml` and, for `work/**` branches, `check.yml`.
+
+---
+
 <p align="center">
   <img src="docs/logo.png" alt="AbsentMotion" width="128" height="128">
 </p>
