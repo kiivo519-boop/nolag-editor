@@ -866,6 +866,7 @@
     <string name="crash_reason_error">Aplikasi mengalami kesalahan yang tidak dapat dipulihkan.</string>
     <string name="crash_reason_unknown">Aplikasi tertutup karena alasan yang tidak diketahui.</string>
     <string name="crash_logs">Log crash</string>
+    <string name="work_log">Log kerja</string>
     <string name="crash_logs_empty">Belum ada crash.</string>
     <string name="crash_logs_delete_all">Hapus semua log crash?</string>
     <string name="crash_copy">Salin</string>

@@ -882,6 +882,7 @@
     <string name="crash_reason_error">Encontrou um erro do qual não conseguiu se recuperar.</string>
     <string name="crash_reason_unknown">Fechou por um motivo desconhecido.</string>
     <string name="crash_logs">Logs de falhas</string>
+    <string name="work_log">Registro de atividade</string>
     <string name="crash_logs_empty">Nenhuma falha até agora.</string>
     <string name="crash_logs_delete_all">Excluir todos os registros de falhas?</string>
     <string name="crash_copy">Copiar</string>

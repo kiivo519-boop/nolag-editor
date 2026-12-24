@@ -40,6 +40,7 @@ enum class CrashReason(@StringRes val sentence: Int) {
     LowMemory(R.string.crash_reason_low_memory),
     Error(R.string.crash_reason_error),
     Unknown(R.string.crash_reason_unknown),
+    Journal(R.string.work_log),
 }
 
 data class CrashEntry(val file: File, val time: Long, val reason: CrashReason)
@@ -232,6 +233,7 @@ object CrashLogs {
         val code = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionCodeLong }.getOrDefault(0L)
         about = "AbsentMotion ${versionName(app)} ($code)\n${systemName()}"
         folder = File(app.filesDir, "crashlogs")
+        WorkLog.install(app, about)
         publish()
         val chained = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
@@ -273,6 +275,7 @@ object CrashLogs {
 
     fun note(text: String) {
         crumbs.add(Crumb(System.currentTimeMillis(), text))
+        WorkLog.add(text)
         save()
     }
 
@@ -393,12 +396,23 @@ object CrashLogs {
         if (Build.VERSION.SDK_INT >= 30) runCatching { activities?.setProcessStateSummary(doing.take(100).encodeToByteArray()) }
     }
 
-    fun list(context: Context): List<CrashEntry> = crashEntries(File(context.filesDir, "crashlogs"))
+    /** The journal of the app's work comes first, then the crashes. */
+    fun list(context: Context): List<CrashEntry> {
+        WorkLog.flush()
+        val journal = WorkLog.file(context).takeIf { it.isFile && it.length() > 0 }?.let { CrashEntry(it, it.lastModified(), CrashReason.Journal) }
+        return listOfNotNull(journal) + crashEntries(File(context.filesDir, "crashlogs"))
+    }
 
-    fun text(entry: CrashEntry): String = runCatching { redactPaths(redactHome(entry.file.readText())) }.getOrDefault("")
+    fun text(entry: CrashEntry): String = runCatching {
+        if (entry.reason == CrashReason.Journal) {
+            WorkLog.flush()
+            redactPaths("$about\n${runCatching { snapshot().substringBefore("\nLast actions:") }.getOrDefault("")}\n\n${entry.file.readText()}")
+        } else redactPaths(redactHome(entry.file.readText()))
+    }.getOrDefault("")
 
     fun clear(context: Context) {
         crashEntries(File(context.filesDir, "crashlogs")).forEach { it.file.delete() }
+        WorkLog.clear()
     }
 
     fun collect(context: Context): CrashEntry? {

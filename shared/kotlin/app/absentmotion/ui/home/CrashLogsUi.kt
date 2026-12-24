@@ -150,9 +150,11 @@ private fun CrashDetails(log: CrashEntry, onBack: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) { Text(stringResource(R.string.crash_copy), color = Am.OnNavy, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
                 Box(
-                    Modifier.height(40.dp).clip(RoundedCornerShape(14.dp)).background(Am.Accent).clickable { reporting = true }.padding(horizontal = 18.dp),
+                    Modifier.height(40.dp).clip(RoundedCornerShape(14.dp)).background(Am.Accent).clickable {
+                        if (app.absentmotion.Fork.ON) app.absentmotion.platform.shareLog(context, scrubReport("$time\n$sentence\n\n$detail")) else reporting = true
+                    }.padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(stringResource(R.string.report_button), color = Am.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                ) { Text(stringResource(if (app.absentmotion.Fork.ON) R.string.export_share else R.string.report_button), color = Am.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
             }
             Spacer(Modifier.height(14.dp))
             SelectionContainer {

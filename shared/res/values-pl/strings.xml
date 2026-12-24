@@ -890,6 +890,7 @@
     <string name="crash_reason_error">Wystąpił błąd, którego nie udało się naprawić.</string>
     <string name="crash_reason_unknown">Aplikacja zamknęła się z nieznanego powodu.</string>
     <string name="crash_logs">Dzienniki awarii</string>
+    <string name="work_log">Dziennik pracy</string>
     <string name="crash_logs_empty">Nie było jeszcze awarii.</string>
     <string name="crash_logs_delete_all">Usunąć wszystkie dzienniki awarii?</string>
     <string name="crash_copy">Kopiuj</string>

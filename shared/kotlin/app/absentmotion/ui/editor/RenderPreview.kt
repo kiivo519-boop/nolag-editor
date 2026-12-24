@@ -145,17 +145,17 @@ internal fun PreRenderCell(state: EditorState, modifier: Modifier) {
             onLongClick = removeCopy,
             onClick = {
                 when (status) {
-                    PreviewCache.PreRender.Rendering -> PreviewCache.cancel()
-                    PreviewCache.PreRender.Ready -> PreviewCache.pause()
+                    PreviewCache.PreRender.Rendering -> if (PreviewCache.rushing) PreviewCache.stopRushing() else PreviewCache.cancel()
+                    PreviewCache.PreRender.Ready -> if (PreviewCache.rushing) PreviewCache.stopRushing() else PreviewCache.pause()
                     PreviewCache.PreRender.Outdated -> PreviewCache.forget()
-                    else -> PreviewCache.render(state, context, scope)
+                    else -> if (PreviewCache.heavyOnly && preparable(state)) PreviewCache.rush() else PreviewCache.render(state, context, scope)
                 }
             },
         ),
         Alignment.Center,
     ) {
         Text(
-            if (status == PreviewCache.PreRender.Rendering) "${(PreviewCache.progress * 100).roundToInt()}%" else stringResource(R.string.prerender),
+            if (status == PreviewCache.PreRender.Rendering) "${((if (PreviewCache.rushing) PreviewCache.preparing ?: 0f else PreviewCache.progress) * 100).roundToInt()}%" else stringResource(R.string.prerender),
             color = when (status) {
                 PreviewCache.PreRender.Rendering, PreviewCache.PreRender.Ready -> Am.Accent
                 PreviewCache.PreRender.Outdated -> Am.Warning
@@ -179,30 +179,75 @@ internal fun PreRenderBadge(cachedPlaying: State<Boolean>, modifier: Modifier) {
     }
 }
 
-/** How many frames a second the preview really shows; the last reading stays after a stop. */
+/** Tells how much of a heavy preview is ready while it is being prepared. */
 @Composable
-internal fun FpsCounter(state: EditorState, modifier: Modifier) {
-    var reading by remember { mutableStateOf<FpsMeter.Reading?>(null) }
+internal fun PreparingBadge(state: EditorState, modifier: Modifier) {
+    val share = PreviewCache.preparing?.takeIf { !state.playing } ?: return
+    Text(
+        stringResource(R.string.prerender) + " ${(share * 100).toInt()}%",
+        modifier.padding(10.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xB3222222)).padding(horizontal = 8.dp, vertical = 3.dp),
+        color = Am.OnDark, fontSize = 11.sp, maxLines = 1,
+    )
+}
+
+/** Counts the frames that reach the screen, whether drawn now or prepared before. */
+private class ShownFrames(private val state: EditorState) {
+    private var player = PreviewCache.player
+    private var before = player?.shows ?: 0L
+    var cached = 0L
+        private set
+    private val liveFrom = state.engine.renders
+    val live: Long get() = state.engine.renders - liveFrom
+
+    fun count(): Long {
+        val now = PreviewCache.player
+        val shows = now?.shows ?: 0L
+        if (now === player) cached += (shows - before).coerceAtLeast(0L)
+        player = now
+        before = shows
+        return live + cached
+    }
+}
+
+private var fpsReading by app.absentmotion.globalState { mutableStateOf<FpsMeter.Reading?>(null) }
+
+/** Measures every playback: for the counter on the preview and, in one line after a stop, for the work log. */
+@Composable
+private fun PlaybackWatch(state: EditorState) {
     LaunchedEffect(state.playing) {
         if (!state.playing) return@LaunchedEffect
-        var player = PreviewCache.player
-        var before = player?.shows ?: 0L
-        var cached = 0L
-        fun shown(): Long {
-            val now = PreviewCache.player
-            val shows = now?.shows ?: 0L
-            if (now === player) cached += (shows - before).coerceAtLeast(0L)
-            player = now
-            before = shows
-            return state.engine.renders + cached
-        }
-        val meter = FpsMeter(state.scene.fps, state.frame, shown(), System.nanoTime())
-        while (true) {
-            delay(250)
-            reading = meter.read(state.frame, shown(), System.nanoTime())
+        val shown = ShownFrames(state)
+        val meter = FpsMeter(state.scene.fps, state.frame, shown.count(), System.nanoTime())
+        val started = System.nanoTime()
+        var slowest = 0.0
+        var lowest = Int.MAX_VALUE
+        var highest = 0
+        var last: FpsMeter.Reading? = null
+        try {
+            while (true) {
+                delay(250)
+                val reading = meter.read(state.frame, shown.count(), System.nanoTime())
+                last = reading
+                slowest = maxOf(slowest, state.engine.lastRenderMs)
+                if (System.nanoTime() - started > 1_000_000_000L) { lowest = minOf(lowest, reading.fps); highest = maxOf(highest, reading.fps) }
+                if (state.settings.fpsCounter) fpsReading = reading
+            }
+        } finally {
+            val seconds = (System.nanoTime() - started) / 1e9
+            last?.let { reading ->
+                val total = shown.live + shown.cached
+                app.absentmotion.library.WorkLog.add("played %.1f s at frame %d: %.1f of %d FPS, from %s to %d, dropped %d, prepared %d, drawn now %d, slowest %.0f ms, quality %s, copies %s; %s".format(java.util.Locale.ROOT,
+                    seconds, state.frame, total / seconds, reading.projectFps, if (lowest == Int.MAX_VALUE) "?" else "$lowest", highest, reading.dropped, shown.cached, shown.live, slowest,
+                    state.settings.previewQuality.name, if (state.settings.useProxies) "on" else "off", app.absentmotion.library.projectSummary(state.scene).replace('\n', ' ')))
+            }
         }
     }
-    val now = reading ?: return
+}
+
+/** How many frames a second the preview really shows; the last reading stays after a stop. */
+@Composable
+internal fun FpsCounter(modifier: Modifier) {
+    val now = fpsReading ?: return
     val color = if (now.fps * 10 >= now.projectFps * 9) Am.OnDark else Am.Warning
     Text(
         stringResource(R.string.fps_reading, now.fps.toString(), now.projectFps.toString(), now.dropped.toString()),
@@ -217,9 +262,10 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
     if (!usable || player == null) return
     LaunchedEffect(player) {
         snapshotFlow { state.frame to state.playing }.collect { (frame, playing) ->
-            if (PreviewCache.covers(frame)) {
-                if (playing) live.noteCached(frame)
-                player.want(frame, playing)
+            val kept = if (playing) PreviewCache.near(frame) else frame.takeIf { PreviewCache.covers(it) }
+            if (kept != null) {
+                if (playing) live.noteCached(kept)
+                player.want(kept, playing)
             }
         }
     }
@@ -228,7 +274,7 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
     Canvas(Modifier.fillMaxSize()) {
         val shown = player.shown ?: return@Canvas
         val frame = state.frame
-        if (!live.draws(state.playing, frame, state.timeMs, PreviewCache.covers(frame), rendered.value, shown.frame)) return@Canvas
+        if (!live.draws(state.playing, frame, state.timeMs, if (state.playing) PreviewCache.near(frame) != null else PreviewCache.covers(frame), rendered.value, shown.frame)) return@Canvas
         drawRect(background)
         drawImage(
             shown.image, dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
@@ -240,6 +286,7 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
 @Composable
 internal fun RenderPreviewNotes(state: EditorState, cachedPlaying: State<Boolean>, modifier: Modifier) {
     AutomaticPreview(state)
+    PlaybackWatch(state)
     LaunchedEffect(state.playing) {
         if (!state.playing) return@LaunchedEffect
         val startNs = System.nanoTime()
@@ -301,7 +348,11 @@ internal fun RenderPreviewNotes(state: EditorState, cachedPlaying: State<Boolean
 
 private const val STALE_NOTE_MS = 5_000L
 
-private data class PreparationRequest(val key: app.absentmotion.editor.CacheKey, val frame: Int, val eligible: Boolean, val fit: Float, val cell: Float)
+private data class PreparationRequest(val key: app.absentmotion.editor.CacheKey, val frame: Int, val eligible: Boolean, val fit: Float, val cell: Float, val rush: Boolean)
+
+private fun preparable(state: EditorState): Boolean = state.settings.backgroundPreview &&
+    !state.exportOpen && state.soloMode == 0 && !state.pixelMode && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero &&
+    state.drawing == null && state.panel != EditorPanel.EditText && (state.cameraMode || state.scene.layers.none { it.kind == "camera" })
 
 @Composable
 private fun AutomaticPreview(state: EditorState) {
@@ -318,16 +369,16 @@ private fun AutomaticPreview(state: EditorState) {
             try {
                 snapshotFlow {
                     PreparationRequest(PreviewCache.keyOf(state), state.frame,
-                        !state.playing && !state.exportOpen && state.soloMode == 0 && !state.pixelMode && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero &&
-                            state.drawing == null && state.panel != EditorPanel.EditText &&
-                            (state.cameraMode || state.scene.layers.none { it.kind == "camera" }), PreviewCache.fit, PreviewCache.checkerCell)
+                        !state.playing && preparable(state), PreviewCache.fit, PreviewCache.checkerCell, PreviewCache.rushing)
                 }.collectLatest { request ->
                     delay(100)
                     PreviewCache.follow(request.key)
                     if (!request.eligible) return@collectLatest
-                    delay(PreviewCache.idleMs - 100)
-                    while (!PreviewCache.idle()) delay(80)
-                    fun current() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && PreviewCache.idle() && !thermal.hot &&
+                    if (!request.rush) {
+                        delay(PreviewCache.idleMs - 100)
+                        while (!PreviewCache.idle()) delay(80)
+                    }
+                    fun current() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && (request.rush || PreviewCache.idle() && !thermal.hot) &&
                         !state.playing && !state.exportOpen && state.scene == request.key.scene && state.frame == request.frame &&
                         state.settings.fullMotionBlur == request.key.accurateBlur && state.settings.emojiCacheKey == request.key.emoji &&
                         state.settings.previewQuality.divisor == request.key.divisor &&

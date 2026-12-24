@@ -145,6 +145,9 @@ object VideoProxies {
     val settings: StateFlow<Int> = changes.asStateFlow()
     @Volatile var playing = false
 
+    /** Heavy preview frames are being drawn; making copies waits for them as it does for playing. */
+    @Volatile internal var preparing = false
+
     private fun prefs(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     fun enabled(context: Context): Boolean = prefs(context).getBoolean(SETTING, true)
@@ -259,6 +262,7 @@ object VideoProxies {
                 synchronized(stateLock) { forced -= uri }
                 retryAt[uri] = System.nanoTime() + ProxyRules.RETRY_NS
                 Log.w("AMProxy", "cannot make a preview copy of $uri", e)
+                app.absentmotion.library.WorkLog.add("video copy failed: ${e.javaClass.simpleName}")
             }
             synchronized(stateLock) {
                 when {
@@ -309,7 +313,7 @@ object VideoProxies {
 
     private fun waitWhilePlaying(cancelled: () -> Boolean): Boolean {
         var waited = false
-        while (playing && !cancelled()) {
+        while ((playing || preparing) && !cancelled()) {
             waited = true
             Thread.sleep(50)
         }
@@ -401,6 +405,7 @@ object VideoProxies {
         waitWhilePlaying(cancelled)
         if (cancelled()) return
         Log.i("AMProxy", "making a preview copy of $uri (${info.width}x${info.height})")
+        app.absentmotion.library.WorkLog.add("video copy started: ${info.width}x${info.height} to ${short}p")
         val startedNs = System.nanoTime()
         try {
             making.update { it + (uri to 0f) }
@@ -432,6 +437,7 @@ object VideoProxies {
             resized.forEach { it.delete() }
             failed.delete()
             Log.i("AMProxy", "preview copy of $uri ready in ${(System.nanoTime() - startedNs) / 1_000_000} ms, ${done.length()} bytes")
+            app.absentmotion.library.WorkLog.add("video copy ready in ${(System.nanoTime() - startedNs) / 1_000_000} ms, ${done.length() shr 20} MB")
             trim(context)
             made.update { it + 1 }
         } catch (e: Exception) {

@@ -874,6 +874,7 @@
     <string name="crash_reason_error">Er trad een fout op waarvan de app niet kon herstellen.</string>
     <string name="crash_reason_unknown">De app sloot om een onbekende reden.</string>
     <string name="crash_logs">Crashlogs</string>
+    <string name="work_log">Werklogboek</string>
     <string name="crash_logs_empty">Nog geen crashes.</string>
     <string name="crash_logs_delete_all">Alle crashlogs verwijderen?</string>
     <string name="crash_copy">Kopiëren</string>

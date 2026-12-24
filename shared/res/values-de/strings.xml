@@ -874,6 +874,7 @@
     <string name="crash_reason_error">Ein nicht behebbarer Fehler ist aufgetreten.</string>
     <string name="crash_reason_unknown">Die App wurde aus unbekanntem Grund geschlossen.</string>
     <string name="crash_logs">Absturzprotokolle</string>
+    <string name="work_log">Arbeitsprotokoll</string>
     <string name="crash_logs_empty">Bisher keine Abstürze.</string>
     <string name="crash_logs_delete_all">Alle Absturzprotokolle löschen?</string>
     <string name="crash_copy">Kopieren</string>

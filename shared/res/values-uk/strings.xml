@@ -890,6 +890,7 @@
     <string name="crash_reason_error">Виникла помилка, яку не вдалося усунути.</string>
     <string name="crash_reason_unknown">Закрився з невідомої причини.</string>
     <string name="crash_logs">Журнали збоїв</string>
+    <string name="work_log">Журнал роботи</string>
     <string name="crash_logs_empty">Збоїв поки не було.</string>
     <string name="crash_logs_delete_all">Видалити всі журнали збоїв?</string>
     <string name="crash_copy">Копіювати</string>

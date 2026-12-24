@@ -244,7 +244,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val cacheMatch by remember(state, mediaRevision) { derivedStateOf { cacheMatches(state, mediaRevision) } }
     val cacheUsable = cacheMatch && (PreviewCache.heavyOnly || app.absentmotion.editor.cacheFrameSize(scene.width, scene.height, scale, divisor).first <= (PreviewCache.player?.width ?: 0) * 1.25f)
     val usable = rememberUpdatedState(cacheUsable)
-    val cachedPlaying = remember(state) { derivedStateOf { usable.value && state.playing && PreviewCache.covers(state.frame) } }
+    val cachedPlaying = remember(state) { derivedStateOf { usable.value && state.playing && PreviewCache.near(state.frame) != null } }
     val live = remember { LiveHandoff() }
     SideEffect {
         PreviewCache.fit = scale / viewZoom
@@ -669,8 +669,9 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
         if (state.drawing == null && !editingText) {
             RenderPreviewNotes(state, cachedPlaying, Modifier.align(Alignment.TopCenter))
             PreRenderBadge(cachedPlaying, Modifier.align(Alignment.TopEnd))
+            PreparingBadge(state, Modifier.align(Alignment.BottomEnd))
         }
-        if (state.settings.fpsCounter) FpsCounter(state, Modifier.align(Alignment.BottomStart))
+        if (state.settings.fpsCounter) FpsCounter(Modifier.align(Alignment.BottomStart))
         Presence(state.cameraTip && !LocalWide.current) { CameraTip(state, Modifier.align(Alignment.BottomEnd).presence()) }
         EyedropperLoupe(state, Modifier.fillMaxSize())
         val frame = quad.takeUnless { state.playing }?.takeIf { editingText || state.panel == EditorPanel.ColorFill }?.let { q -> state.selected?.let { uncroppedQuad(q, it) } ?: q }

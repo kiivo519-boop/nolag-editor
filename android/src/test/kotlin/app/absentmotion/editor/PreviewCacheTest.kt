@@ -29,17 +29,43 @@ class PreviewCacheTest {
         return drawn to kept
     }
 
-    @Test fun everyFrameOfAHeavyProjectIsPreparedFromThePlayheadOnAndThenFromTheStart() {
+    @Test fun aHeavyProjectFirstGetsEveryThirdFrameFromThePlayheadAndThenTheRest() {
         val (drawn, kept) = walk(99, 40) { 80.0 }
-        assertEquals((40..99).toList() + (0..39), drawn)
+        val first = (40..99 step 3) + 99 + (0..39 step 3)
+        assertEquals(first.distinct(), drawn.take(first.distinct().size))
         assertEquals((0..99).toSet(), kept)
+        assertEquals(100, drawn.size)
+    }
+
+    @Test fun theProgressReachesTheEndAlsoWhenLightPartsAreSkipped() {
+        val plan = HeavyFrames(299, 50, 30)
+        var before = 0f
+        while (true) {
+            val frame = plan.next() ?: break
+            assertTrue(plan.progress >= before)
+            before = plan.progress
+            plan.done(frame, frame in 100..161)
+        }
+        assertEquals(1f, plan.progress, 0f)
+    }
+
+    @Test fun everyFrameIsKeptWhenAllAreWanted() {
+        val plan = HeavyFrames(20, 0, 30, all = true)
+        var drawn = 0
+        while (true) { val frame = plan.next() ?: break; drawn++; plan.done(frame, plan.heavy(1.0)) }
+        assertEquals(21, drawn)
+    }
+
+    @Test fun shortGapsBetweenPreparedFramesAreBridged() {
+        assertEquals(listOf(0..9, 20..23), bridged(listOf(0..0, 3..3, 6..6, 9..9, 20..23)))
+        assertEquals(emptyList<IntRange>(), bridged(emptyList()))
     }
 
     @Test fun aLightProjectIsOnlySampled() {
         val (drawn, kept) = walk(299, 0) { 5.0 }
         assertTrue(kept.isEmpty())
-        assertTrue(drawn.size <= 76)
-        assertEquals(299, drawn.last())
+        assertTrue(drawn.size <= 101)
+        assertTrue(299 in drawn)
     }
 
     @Test fun aHeavyPartIsPreparedFromItsFirstFrame() {

@@ -874,6 +874,7 @@
     <string name="crash_reason_error">এমন ত্রুটিতে পড়েছিল যা থেকে এটি ফিরতে পারেনি।</string>
     <string name="crash_reason_unknown">অজানা কারণে এটি বন্ধ হয়ে গিয়েছিল।</string>
     <string name="crash_logs">ক্র্যাশ লগ</string>
+    <string name="work_log">কাজের লগ</string>
     <string name="crash_logs_empty">এখনো কোনো ক্র্যাশ হয়নি।</string>
     <string name="crash_logs_delete_all">সব ক্র্যাশ লগ মুছবেন?</string>
     <string name="crash_copy">কপি</string>

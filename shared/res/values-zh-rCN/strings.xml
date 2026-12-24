@@ -866,6 +866,7 @@
     <string name="crash_reason_error">应用遇到无法恢复的错误。</string>
     <string name="crash_reason_unknown">应用因未知原因关闭。</string>
     <string name="crash_logs">崩溃日志</string>
+    <string name="work_log">运行日志</string>
     <string name="crash_logs_empty">暂无崩溃记录。</string>
     <string name="crash_logs_delete_all">删除所有崩溃日志？</string>
     <string name="crash_copy">复制</string>

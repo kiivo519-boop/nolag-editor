@@ -874,6 +874,7 @@
     <string name="crash_reason_error">به خطایی برخورد که قابل بازیابی نبود.</string>
     <string name="crash_reason_unknown">به دلیلی نامشخص بسته شد.</string>
     <string name="crash_logs">گزارش‌های خرابی</string>
+    <string name="work_log">گزارش کار</string>
     <string name="crash_logs_empty">هنوز هیچ خرابی‌ای رخ نداده.</string>
     <string name="crash_logs_delete_all">همه گزارش‌های خرابی حذف شوند؟</string>
     <string name="crash_copy">کپی</string>

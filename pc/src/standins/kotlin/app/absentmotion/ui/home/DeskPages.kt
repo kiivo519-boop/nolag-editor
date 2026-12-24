@@ -197,6 +197,7 @@ private fun CrashList(onOpen: (CrashEntry) -> Unit) {
 
 @Composable
 private fun CrashDetails(log: CrashEntry, onBack: () -> Unit) {
+    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val detail by produceState("", log.file) { value = withContext(Dispatchers.IO) { CrashLogs.text(log) } }
     val sentence = stringResource(log.reason.sentence)
@@ -207,7 +208,8 @@ private fun CrashDetails(log: CrashEntry, onBack: () -> Unit) {
         PageHeader(stringResource(R.string.crash_logs), onBack) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DeskButton(stringResource(R.string.crash_copy), { clipboard.setText(AnnotatedString("$time\n$sentence\n\n$detail")) })
-                DeskButton(stringResource(R.string.report_button), { reporting = true }, primary = true)
+                if (app.absentmotion.Fork.ON) DeskButton(stringResource(R.string.tools_save), { app.absentmotion.platform.shareLog(context, "$time\n$sentence\n\n$detail") }, primary = true)
+                else DeskButton(stringResource(R.string.report_button), { reporting = true }, primary = true)
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {

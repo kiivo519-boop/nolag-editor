@@ -866,6 +866,7 @@
     <string name="crash_reason_error">Ứng dụng gặp lỗi không thể khắc phục.</string>
     <string name="crash_reason_unknown">Ứng dụng đã đóng vì lý do không xác định.</string>
     <string name="crash_logs">Nhật ký sự cố</string>
+    <string name="work_log">Nhật ký hoạt động</string>
     <string name="crash_logs_empty">Chưa có sự cố nào.</string>
     <string name="crash_logs_delete_all">Xóa tất cả nhật ký sự cố?</string>
     <string name="crash_copy">Sao chép</string>

@@ -252,6 +252,7 @@ fun ExportBars(dark: Boolean, running: Boolean) {
 
 internal const val MAX_SHARED_PICTURES = 500
 
+fun shareLog(context: Context, text: String) { android.util.Log.i("AMShare", "log of ${text.length} characters is not shared on ${context.packageName}") }
 fun shareExport(context: Context, result: app.absentmotion.export.ExportResult) = app.absentmotion.ios.IosExports.share(result)
 
 fun stagedExportDir(context: Context): java.io.File? = null

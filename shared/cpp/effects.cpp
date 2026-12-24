@@ -2599,11 +2599,17 @@ sk_sp<SkImageFilter> EffectRuntime::chain(const Scene& scene, const Layer& layer
             auto glowBlur = [&](float radius) -> sk_sp<SkImageFilter> {
                 if (!deepLight || !(radius > 0)) return BlankFilter();
                 const float pixels = radius * tPixel;
-                if (pixels < 16) return SkImageFilters::Blur(radius, radius, SkTileMode::kDecal, deepLight);
-                const bool quarter = pixels >= 96;
+                // The preview blurs a smaller picture sooner than the export does; at these widths the difference is not visible.
+                const bool draft = FastShutterBlur();
+                if (pixels < (draft ? 5 : 16)) return SkImageFilters::Blur(radius, radius, SkTileMode::kDecal, deepLight);
+                const bool quarter = pixels >= (draft ? 14 : 96);
                 const float factor = quarter ? 4.0f : 2.0f;
                 auto& source = glowSources[quarter ? 1 : 0];
                 const SkSamplingOptions linear(SkFilterMode::kLinear);
+                if (draft && quarter && !source) {
+                    if (!glowSources[0]) glowSources[0] = SkImageFilters::MatrixTransform(SkMatrix::Scale(0.5f, 0.5f), linear, deepLight);
+                    source = SkImageFilters::MatrixTransform(SkMatrix::Scale(0.5f, 0.5f), linear, glowSources[0]);
+                }
                 if (!source) source = SkImageFilters::MatrixTransform(SkMatrix::Scale(1 / factor, 1 / factor), linear, deepLight);
                 const float reduced = radius / factor;
                 return SkImageFilters::MatrixTransform(SkMatrix::Scale(factor, factor), linear,

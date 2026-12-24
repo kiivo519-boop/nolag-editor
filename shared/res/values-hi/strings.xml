@@ -874,6 +874,7 @@
     <string name="crash_reason_error">यह एक ऐसी गड़बड़ी में फंस गया जिससे उबर नहीं सका।</string>
     <string name="crash_reason_unknown">यह किसी अज्ञात कारण से बंद हो गया।</string>
     <string name="crash_logs">क्रैश लॉग</string>
+    <string name="work_log">कार्य लॉग</string>
     <string name="crash_logs_empty">अभी तक कोई क्रैश नहीं।</string>
     <string name="crash_logs_delete_all">सभी क्रैश लॉग हटाएं?</string>
     <string name="crash_copy">कॉपी</string>

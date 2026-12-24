@@ -874,6 +874,7 @@
     <string name="crash_reason_error">Nagkaroon ito ng error na hindi na naayos.</string>
     <string name="crash_reason_unknown">Nagsara ito dahil sa hindi kilalang dahilan.</string>
     <string name="crash_logs">Mga crash log</string>
+    <string name="work_log">Log ng paggana</string>
     <string name="crash_logs_empty">Wala pang crash.</string>
     <string name="crash_logs_delete_all">Burahin ang lahat ng crash log?</string>
     <string name="crash_copy">Kopyahin</string>

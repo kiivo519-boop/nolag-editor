@@ -49,7 +49,7 @@ private const val CACHE_PREFIX = "preview-cache-"
 private const val MAX_SIDE = 1920
 private const val ESTIMATE_PER_MILLE = 150L
 private const val QUALITY = 85
-private const val AHEAD = 2
+private const val AHEAD = 4
 private const val POOL = AHEAD + 3
 private const val TAG = "AMCache"
 
@@ -217,37 +217,69 @@ fun heavyFrameSize(sceneWidth: Int, sceneHeight: Int, fit: Float): Pair<Int, Int
     return maxOf(1, (width * scale).roundToInt()) to maxOf(1, (height * scale).roundToInt())
 }
 
-internal class HeavyFrames(last: Int, at: Int, fps: Int, private val skip: Int = 4) {
+/** A frame of an unfinished preview may stand in for this many frames after it. */
+const val HEAVY_STRIDE = 3
+
+/**
+ * The order in which heavy frames are prepared: every third one from the playhead on and then from the start, so the whole
+ * project soon plays at a third of its rate, and after that the ones in between. A stretch that is quick to draw is only sampled,
+ * unless [all] frames are wanted.
+ */
+internal class HeavyFrames(last: Int, at: Int, fps: Int, private val all: Boolean = false) {
     private val end = last.coerceAtLeast(0)
     private val from = at.coerceIn(0, end)
     private val limitMs = (600.0 / fps.coerceAtLeast(1)).coerceAtMost(20.0)
-    private var next = from
-    private var light = -1
-    private var fill = -1
-    private var wrapped = false
+    private val state = ByteArray(end + 1)
+    private var settled = 0
+    private var filling = false
+    private var step = 0
+    private val samples = ((from..end step HEAVY_STRIDE).toList() + end + (0 until from step HEAVY_STRIDE)).distinct()
+
+    val progress: Float get() = settled.toFloat() / state.size
 
     fun next(): Int? {
-        if (next <= (if (wrapped) from - 1 else end)) return next
-        if (wrapped || from == 0) return null
-        wrapped = true
-        light = -1
-        fill = -1
-        next = 0
-        return 0
-    }
-
-    fun heavy(ms: Double): Boolean = ms > limitMs
-
-    fun done(frame: Int, heavy: Boolean) {
-        val stop = if (wrapped) from - 1 else end
-        next = when {
-            frame < fill -> frame + 1
-            heavy && light in 0 until frame - 1 -> { fill = frame; light + 1 }
-            heavy -> frame + 1
-            else -> if (frame < stop) minOf(frame + skip, stop) else frame + 1
+        if (!filling) {
+            while (step < samples.size) if (state[samples[step]] == UNKNOWN) return samples[step] else step++
+            filling = true
+            step = 0
         }
-        light = if (heavy) -1 else frame
+        while (step <= end) {
+            val frame = (from + step) % (end + 1)
+            if (state[frame] == UNKNOWN) {
+                if (all || beside(frame, -1) == HEAVY || beside(frame, 1) == HEAVY) return frame
+                settle(frame, SKIPPED)
+            }
+            step++
+        }
+        return null
     }
+
+    private fun beside(frame: Int, way: Int): Byte {
+        var k = frame + way
+        while (k in 0..end) { if (state[k] == LIGHT || state[k] == HEAVY) return state[k]; k += way }
+        return LIGHT
+    }
+
+    private fun settle(frame: Int, kind: Byte) {
+        if (state[frame] == UNKNOWN) settled++
+        state[frame] = kind
+    }
+
+    fun heavy(ms: Double): Boolean = all || ms > limitMs
+
+    fun done(frame: Int, heavy: Boolean) = settle(frame, if (heavy) HEAVY else LIGHT)
+
+    private companion object { const val UNKNOWN: Byte = 0; const val LIGHT: Byte = 1; const val HEAVY: Byte = 2; const val SKIPPED: Byte = 3 }
+}
+
+/** Runs of kept frames with the short gaps that a kept frame before them can fill. */
+internal fun bridged(runs: List<IntRange>): List<IntRange> {
+    val out = ArrayList<IntRange>()
+    for (run in runs) {
+        val before = out.lastOrNull()
+        if (before != null && run.first - before.last <= HEAVY_STRIDE) out[out.lastIndex] = before.first..run.last else out += run
+    }
+    return out
 }
 
 fun diskBudget(free: Long): Long = minOf(MAX_DISK_BUDGET, (free - DISK_RESERVE) / 4).coerceAtLeast(0L)
@@ -275,6 +307,13 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
     private val epoch = java.util.concurrent.atomic.AtomicLong()
     private val work = Runnable { decodeWanted() }
 
+    // One thread cannot always unpack a picture within a frame on a weak phone, so a second one takes every other frame ahead.
+    private val helperThread = if (store.raw) null else HandlerThread("am-cache-decode-2").apply { start() }
+    private val helper = helperThread?.let { Handler(it.looper) }
+    private val help = Runnable { decodeAhead(2) }
+    private val inWork = HashSet<Int>()
+    private val reach = if (store.raw) 2 else AHEAD
+
     fun want(frame: Int, playing: Boolean) {
         if (closed) return
         val version = epoch.get()
@@ -285,6 +324,7 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
         if (ready == null || playing) {
             handler.removeCallbacks(work)
             handler.post(work)
+            if (playing) helper?.let { it.removeCallbacks(help); it.post(help) }
         }
     }
 
@@ -302,15 +342,31 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
         val target = wanted
         if (target < 0 || closed) return
         decode(target, version)?.let { if (wanted == target || ahead && target <= wanted && (shown?.frame ?: -1) !in target..wanted) show(target, it.image, version) }
-        if (!ahead) return
-        for (k in 1..AHEAD) {
+        if (ahead) decodeAhead(1)
+    }
+
+    /** Unpacks the coming frames; with a helper each thread takes every other one, starting [from] frames ahead. */
+    private fun decodeAhead(from: Int) {
+        val version = epoch.get()
+        val target = wanted
+        if (target < 0 || !ahead) return
+        for (k in from..reach step (if (helper == null) 1 else 2)) {
             if (wanted != target || closed || epoch.get() != version) return
-            decode(target + k, version)
+            val frame = target + k
+            val made = decode(frame, version) ?: continue
+            if (wanted == frame) show(frame, made.image, version)
         }
     }
 
     private fun decode(frame: Int, version: Long): Decoded? {
-        synchronized(this) { decoded[frame] }?.let { return it }
+        synchronized(this) {
+            decoded[frame]?.let { return it }
+            if (!inWork.add(frame)) return null
+        }
+        try { return unpack(frame, version) } finally { synchronized(this) { inWork.remove(frame) } }
+    }
+
+    private fun unpack(frame: Int, version: Long): Decoded? {
         if (!current(frame, version)) return null
         val bytes = store[frame] ?: return null
         if (!current(frame, version)) return null
@@ -334,7 +390,7 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
     private fun current(frame: Int, version: Long): Boolean {
         if (closed || version != epoch.get()) return false
         val now = wanted
-        return frame == now || (ahead && frame in now..now + AHEAD)
+        return frame == now || (ahead && frame in now..now + reach)
     }
 
     private fun decodeEncoded(bytes: ByteArray, reuse: Bitmap?): Bitmap? {
@@ -349,9 +405,9 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
     }
 
     private fun victim(): Bitmap? {
-        if (decoded.size < POOL) return null
+        if (decoded.size < reach + 3) return null
         val target = wanted
-        val frame = decoded.keys.filter { it !in recent && it !in target..target + AHEAD }.maxByOrNull { abs(it - target) } ?: return null
+        val frame = decoded.keys.filter { it !in recent && it !in target..target + reach }.maxByOrNull { abs(it - target) } ?: return null
         val removed = decoded.remove(frame) ?: return null
         if (store.raw) releaseFrameImage(removed.image)
         return removed.bitmap
@@ -368,6 +424,7 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
         closed = true
         handler.removeCallbacks(work)
         thread.quitSafely()
+        helperThread?.quitSafely()
         drop()
     }
 }
@@ -403,7 +460,7 @@ object PreviewCache {
         val now = System.nanoTime()
         if (force || now - revisedNs > 100_000_000L) { revisedNs = now; revision++ }
     }
-    fun runs(): List<IntRange> = if (!paused && (automatic || phase == Phase.Ready)) store?.runs().orEmpty() else emptyList()
+    fun runs(): List<IntRange> = if (!paused && (automatic || phase == Phase.Ready)) store?.runs()?.let { if (heavyOnly) bridged(it) else it }.orEmpty() else emptyList()
     fun runsFor(state: EditorState): List<IntRange> =
         if (key?.let { cacheBarShows(it, keyOf(state), automatic && phase != Phase.Rendering) } == true) runs() else emptyList()
     var fit by globalState { mutableFloatStateOf(0f) }
@@ -411,6 +468,35 @@ object PreviewCache {
     var automatic = false
         private set
     val heavyOnly: Boolean get() = automatic && !PlatformFeatures.desktop
+
+    /** The user asked for the whole project to be prepared, without waiting for a pause in the work. */
+    var rushing by globalState { mutableStateOf(false) }
+        private set
+
+    /** How far the preparation of the preview is, while heavy frames are being drawn. */
+    var preparing by globalState { mutableStateOf<Float?>(null) }
+        private set
+    private var prepared by globalState { mutableStateOf(false) }
+
+    fun rush() {
+        light.clear()
+        prepared = false
+        rushing = true
+    }
+
+    fun stopRushing() { rushing = false }
+
+    /** The kept frame to show for [frame] while playing: itself, or one just before it until it is ready. */
+    fun near(frame: Int): Int? {
+        val kept = store ?: return null
+        if (frame in kept) return frame
+        if (!heavyOnly || light[frame]) return null
+        for (k in 1 until HEAVY_STRIDE) {
+            if (frame - k < 0 || light[frame - k]) return null
+            if (frame - k in kept) return frame - k
+        }
+        return null
+    }
     private val light = java.util.BitSet()
     private var preparedCell = 0f
     private var slowUntilNs = 0L
@@ -516,68 +602,89 @@ object PreviewCache {
     }
 
     private suspend fun prepareHeavy(state: EditorState, next: CacheKey, at: Int, width: Int, height: Int, cell: Float, built: FrameStore, current: () -> Boolean) {
-        val plan = HeavyFrames(next.scene.lastFrame, at, next.scene.fps)
+        val plan = HeavyFrames(next.scene.lastFrame, at, next.scene.fps, rushing)
         fun toDraw(): Int? {
             while (true) {
                 val frame = plan.next() ?: return null
                 if (frame in built) plan.done(frame, true) else if (light[frame]) plan.done(frame, false) else return frame
             }
         }
-        if (toDraw() == null) return
-        while (app.absentmotion.media.VideoProxies.progress.value.isNotEmpty()) {
-            if (!current()) return
-            delay(200)
-        }
-        val encoder = try { Encoder(width, height) } catch (_: OutOfMemoryError) {
+        if (toDraw() == null) { prepared = true; return }
+        prepared = false
+        val encoders = try { arrayOf(Encoder(width, height), Encoder(width, height)) } catch (_: OutOfMemoryError) {
             slowUntilNs = System.nanoTime() + 30_000_000_000L
             return
         }
         var frames = 0
+        var heavyFrames = 0
         var failures = 0
         var full = false
+        var drawMs = 0.0
         val started = System.nanoTime()
         try {
-            state.engine.backgroundFrames(next.scene, current) { draw ->
-                while (current()) {
-                    val frame = toDraw() ?: break
-                    if (!heapRoom(width.toLong() * height * 12)) break
-                    val began = System.nanoTime()
-                    val pixels = try { draw(next.scene.frameStart(frame), width, height, next.accurateBlur) } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                        Log.w(TAG, "frame $frame is not ready for the preview", e)
-                        null
+            coroutineScope {
+                var pending: Pair<Int, Deferred<ByteArray?>>? = null
+                suspend fun keep(): Boolean {
+                    val (frame, encoding) = pending ?: return true
+                    pending = null
+                    val stored = encoding.await() ?: return false
+                    if (key != next || store !== built) return false
+                    while (!built.put(frame, stored)) if (!built.evictFarther(at, frame)) { full = true; return false }
+                    revise()
+                    return true
+                }
+                state.engine.backgroundFrames(next.scene, current) { draw ->
+                    while (current()) {
+                        val frame = toDraw() ?: break
+                        if (!heapRoom(width.toLong() * height * 12)) break
+                        val began = System.nanoTime()
+                        val pixels = try { draw(next.scene.frameStart(frame), width, height, next.accurateBlur) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                            Log.w(TAG, "frame $frame is not ready for the preview", e)
+                            null
+                        }
+                        val ms = (System.nanoTime() - began) / 1e6
+                        if (pixels == null) {
+                            if (++failures >= 5) break
+                            plan.done(frame, true)
+                            continue
+                        }
+                        failures = 0
+                        frames++
+                        drawMs += ms
+                        val heavy = plan.heavy(ms)
+                        if (!keep()) break
+                        if (heavy) {
+                            // Light copies of the videos wait: until the frames are there, they take the graphics and the video chip away from them.
+                            if (++heavyFrames == 3) app.absentmotion.media.VideoProxies.preparing = true
+                            val encoder = encoders[heavyFrames and 1]
+                            pending = frame to async(Dispatchers.Default) { encoder.encode(pixels, cell) }
+                        } else if (key == next) light.set(frame)
+                        plan.done(frame, heavy)
+                        if (heavyFrames >= 3 || rushing) preparing = plan.progress
+                        delay(1)
                     }
-                    val elapsed = System.nanoTime() - began
-                    if (pixels == null) {
-                        if (++failures >= 5) break
-                        plan.done(frame, true)
-                        continue
-                    }
-                    failures = 0
-                    frames++
-                    val heavy = plan.heavy(elapsed / 1e6)
-                    if (heavy) {
-                        val stored = withContext(Dispatchers.Default) { encoder.encode(pixels, cell) } ?: break
-                        if (key != next || store !== built) break
-                        while (!built.put(frame, stored)) if (!built.evictFarther(at, frame)) { full = true; break }
-                        if (full) break
-                        revise()
-                    } else if (key == next) light.set(frame)
-                    plan.done(frame, heavy)
-                    delay((elapsed / 10_000_000).coerceIn(2L, 20L))
+                    keep()
                 }
             }
+            if (!full && failures < 5 && key == next && toDraw() == null) prepared = true
         } catch (e: CancellationException) {
             throw e
         } catch (_: OutOfMemoryError) {
             slowUntilNs = System.nanoTime() + 30_000_000_000L
         } catch (e: Exception) {
             Log.w(TAG, "background preview failed", e)
+            app.absentmotion.library.WorkLog.add("preparing failed: ${e.javaClass.simpleName}")
             slowUntilNs = System.nanoTime() + 10_000_000_000L
         } finally {
-            encoder.bitmap.recycle()
+            app.absentmotion.media.VideoProxies.preparing = false
+            preparing = null
+            encoders.forEach { it.bitmap.recycle() }
             revise(force = true)
-            if (frames > 0) Log.i(TAG, "background drawn=%d kept=%d size=%dx%d bytes=%d ms=%d done=%b full=%b".format(
-                frames, built.count, width, height, built.bytes, (System.nanoTime() - started) / 1_000_000, plan.next() == null, full))
+            if (heavyFrames > 0 || failures > 0) app.absentmotion.library.WorkLog.add("preparing: %d frames in %.1f s, %.0f ms each at %dx%d, ready %d%%%s%s%s".format(java.util.Locale.ROOT,
+                frames, (System.nanoTime() - started) / 1e9, drawMs / frames.coerceAtLeast(1), width, height, (plan.progress * 100).toInt(),
+                if (rushing) ", whole project asked for" else "", if (full) ", storage full" else "", if (failures > 0) ", $failures not drawn" else ""))
+            if (frames > 0) Log.i(TAG, "background drawn=%d kept=%d size=%dx%d bytes=%d ms=%d drawAvg=%.1f progress=%.2f done=%b full=%b".format(
+                frames, built.count, width, height, built.bytes, (System.nanoTime() - started) / 1_000_000, drawMs / frames, plan.progress, plan.next() == null, full))
         }
     }
 
@@ -588,6 +695,7 @@ object PreviewCache {
 
     fun preRender(state: EditorState, resources: Long = state.engine.mediaRevision.value): PreRender = when {
         phase == Phase.Rendering -> PreRender.Rendering
+        heavyOnly && rushing -> if (prepared) PreRender.Ready else PreRender.Rendering
         paused -> PreRender.None
         phase == Phase.Ready && !automatic && key == keyOf(state, resources) -> PreRender.Ready
         rendered?.projectId == state.projectId -> PreRender.Outdated
@@ -777,6 +885,7 @@ object PreviewCache {
     fun remove() {
         clear()
         rendered = null
+        rushing = false
     }
 
     fun clear() {

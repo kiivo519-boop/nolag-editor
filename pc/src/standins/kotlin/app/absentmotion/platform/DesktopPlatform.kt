@@ -238,6 +238,15 @@ fun ExportBars(dark: Boolean, running: Boolean) {
 
 internal const val MAX_SHARED_PICTURES = 500
 
+/** Saves a log beside the user's documents and shows it in its folder. */
+fun shareLog(context: Context, text: String) {
+    runCatching {
+        val home = java.io.File(System.getProperty("user.home"))
+        val folder = java.io.File(home, "Documents").takeIf { it.isDirectory } ?: home
+        val file = java.io.File(folder, "app-log.txt").apply { writeText(text) }
+        app.absentmotion.desk.DeskOs.reveal(file)
+    }.onFailure { android.util.Log.w("AMShare", "cannot save the log of ${context.packageName}", it) }
+}
 fun shareExport(context: Context, result: app.absentmotion.export.ExportResult) = DeskFiles.reveal(result.uris)
 
 fun stagedExportDir(context: Context): java.io.File? = null

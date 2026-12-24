@@ -270,6 +270,15 @@ fun ExportBars(dark: Boolean, running: Boolean) {
     }
     androidx.compose.runtime.DisposableEffect(running) { view.keepScreenOn = running; onDispose { view.keepScreenOn = false } }
 }
+/** Hands a log to another app as a text file. */
+fun shareLog(context: Context, text: String) {
+    runCatching {
+        val file = java.io.File(checkNotNull(context.getExternalFilesDir(null)), "log/app-log.txt").apply { parentFile!!.mkdirs(); writeText(text) }
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_STREAM, stagedExportUri(context, file))
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(android.content.Intent.createChooser(send, null))
+    }.onFailure { android.util.Log.w("AMShare", "cannot share the log", it) }
+}
 internal const val MAX_SHARED_PICTURES = 500
 fun shareExport(context: Context, result: app.absentmotion.export.ExportResult) {
     val many = result.uris.size > 1

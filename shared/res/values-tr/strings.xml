@@ -874,6 +874,7 @@
     <string name="crash_reason_error">Kurtarılamayan bir hatayla karşılaştı.</string>
     <string name="crash_reason_unknown">Bilinmeyen bir nedenle kapandı.</string>
     <string name="crash_logs">Çökme günlükleri</string>
+    <string name="work_log">Çalışma günlüğü</string>
     <string name="crash_logs_empty">Henüz çökme yok.</string>
     <string name="crash_logs_delete_all">Tüm çökme günlükleri silinsin mi?</string>
     <string name="crash_copy">Kopyala</string>

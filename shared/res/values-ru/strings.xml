@@ -890,6 +890,7 @@
     <string name="crash_reason_error">Произошла ошибка, из которой не удалось восстановиться.</string>
     <string name="crash_reason_unknown">Закрылось по неизвестной причине.</string>
     <string name="crash_logs">Журналы сбоев</string>
+    <string name="work_log">Журнал работы</string>
     <string name="crash_logs_empty">Сбоев пока не было.</string>
     <string name="crash_logs_delete_all">Удалить все отчёты о сбоях?</string>
     <string name="crash_copy">Копировать</string>
