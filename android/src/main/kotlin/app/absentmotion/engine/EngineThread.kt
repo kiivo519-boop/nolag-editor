@@ -857,7 +857,11 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                         val began = System.nanoTime()
                         engine().previewStill(timeMs.toDouble(), width, height, accurateBlur).also { lastStillMs = (System.nanoTime() - began) / 1e6 }
                     }
-                    if (videos != null) videos.withExact(document, timeMs, light = true, alive = { !playing && accept() }) { draw() } else draw()
+                    val asked = System.nanoTime()
+                    var read = asked
+                    val made = if (videos != null) videos.withExact(document, timeMs, light = true, alive = { !playing && accept() }) { read = System.nanoTime(); draw() } else draw()
+                    Log.d("AMCache", "background $timeMs ms: read ${(read - asked) / 1_000_000}, draw ${lastStillMs.toInt()}, all ${(System.nanoTime() - asked) / 1_000_000}")
+                    made
                 }
             } finally {
                 withContext(NonCancellable + dispatcher) {

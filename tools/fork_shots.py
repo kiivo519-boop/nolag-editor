@@ -44,7 +44,30 @@ def main():
     print(log[-3000:], flush=True)
     for n in range(len(lines)):
         adb("pull", "/sdcard/Android/data/%s/files/shot-%02d.png" % (PKG, n), out / ("%02d.png" % n))
+    times(out)
     cutouts(out)
+
+
+def times(out):
+    """How long one frame of Deep Glow and Auto-Shake takes at two sizes, without any video."""
+    lines = []
+    for name, tags in (("glow", ["deepglow"]), ("shake", ["autoshake"]), ("both", ["deepglow", "autoshake"])):
+        xml = out / ("time-%s.xml" % name)
+        xml.write_text(scene("deepglow", "full.png").replace('<effect id="absent.deepglow"/>', "".join('<effect id="absent.%s"/>' % t for t in tags)))
+        put(xml, xml.name)
+        for width in (1080, 480, 480):
+            lines.append("%s/%s 10 time-%s-%d %d" % (DEVICE_DIR, xml.name, name, width, width))
+    (out / "times.txt").write_text("\n".join(lines) + "\n")
+    put(out / "times.txt", "times.txt")
+    adb("logcat", "-c")
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "batch", DEVICE_DIR + "/times.txt")
+    log = ""
+    until = time.time() + 120
+    while time.time() < until and "batch done" not in log:
+        time.sleep(3)
+        log = adb("logcat", "-d", "-s", "AMTest")
+    print(log[-3000:], flush=True)
 
 
 def cutouts(out):
