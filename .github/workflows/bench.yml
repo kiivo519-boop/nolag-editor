@@ -163,11 +163,12 @@ jobs:
             adb install -g out/after.apk
             python3 tools/fork_shots.py fx ${{ inputs.only }}
             cp fx/cutout-*.png shots/ || true
-            ffmpeg -v error -y -framerate 1 -i fx/%02d.png -vf "scale=200:200,tile=9x6" -frames:v 1 shots/effects.png
+            mkdir -p even; for f in fx/[0-9][0-9].png; do ffmpeg -v error -y -i $f -vf scale=300:300 even/$(basename $f); done
+            ffmpeg -v error -y -framerate 1 -i even/%02d.png -vf "tile=9x3" shots/effects-%d.png
           fi
           ls -l shots
           echo '```' >> "$GITHUB_STEP_SUMMARY"; cat results.txt >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
-          for f in shots/*.png; do echo "SHOT $f"; case $f in *effects*) w=1800;; *) w=360;; esac; ffmpeg -v error -y -i $f -vf scale=$w:-2 -q:v 6 /tmp/s.jpg && base64 -w0 /tmp/s.jpg; echo; done
+          for f in shots/*.png; do echo "SHOT $f"; case $f in *effects*) w=2700;; *) w=360;; esac; ffmpeg -v error -y -i $f -vf scale=$w:-2 -q:v 6 /tmp/s.jpg && base64 -w0 /tmp/s.jpg; echo; done
       - uses: actions/cache/save@v4
         if: always()
         with:
