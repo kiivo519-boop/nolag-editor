@@ -127,6 +127,10 @@ object DeskOs {
 
     fun openCameraSettings() { cameraSettingsCommand(mac, windows)?.let { command -> runCatching { ProcessBuilder(command).start() } } }
 
+    /** Shows a web page in the browser; the system's own way is tried when Java's does not work. */
+    fun browse(address: String): Boolean = runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(address)); true }
+        .recoverCatching { ProcessBuilder(openCommand(mac, windows, address)).start(); true }.getOrDefault(false)
+
     fun open(file: File): Boolean = !shell || runCatching { ProcessBuilder(openCommand(mac, windows, file.absolutePath)).start(); true }.getOrDefault(false)
 
     fun reveal(file: File) {

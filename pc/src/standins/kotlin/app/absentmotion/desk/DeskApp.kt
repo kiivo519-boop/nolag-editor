@@ -659,6 +659,11 @@ private fun DeskContent(app: DeskAppState, scale: Float) {
         DeviceSend.importer = { file -> app.importFiles(listOf(Uri.fromFile(file)), quiet = true) }
         DeviceSend.opener = { id -> scope.launch { if (app.closeEditor()) app.openNow(id) } }
         DeviceSend.changed = { app.projectsChanged++ }
+        if (CloudSync.host == null) CloudSync.host = object : app.absentmotion.library.cloud.CloudHost {
+            override fun open(context: app.absentmotion.platform.Context, address: String) = DeskOs.browse(address)
+            override fun waiting(on: Boolean) = Unit
+            override fun back() = Unit
+        }
         CloudSync.install(app.context) { app.editor?.projectId }
         CloudSync.visible(true)
     }

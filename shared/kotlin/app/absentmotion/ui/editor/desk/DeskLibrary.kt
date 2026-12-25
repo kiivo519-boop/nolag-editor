@@ -342,6 +342,7 @@ internal fun DeskObjects(state: EditorState) {
         item { DeskIconTile(state, stringResource(R.string.structure_import_svg), ChromeIcons.ImportSvg, direct = false) { if (!import.reading) import.svg() } }
         item { DeskIconTile(state, stringResource(R.string.structure_3d_model), ChromeIcons.Model3d, direct = false) { if (!import.reading) import.model() } }
         item { DeskIconTile(state, stringResource(R.string.text_to_speech), ChromeIcons.Captions, direct = false) { speaking = true } }
+        item { DeskIconTile(state, stringResource(R.string.grade_title), PanelIcons.ColorWheel, direct = false, enabled = state.scene.layers.isNotEmpty()) { state.gradeAll() } }
     }
     if (speaking) VoiceSheet(state) { speaking = false }
 }

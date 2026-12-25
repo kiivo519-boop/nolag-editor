@@ -6,6 +6,12 @@ on:
       tag:
         description: Pre-release whose installer is run
         required: true
+      page:
+        description: Where Google Drive is in the settings, x,y
+        default: '120,300'
+      button:
+        description: Where the sign-in is on that page, x,y
+        default: '500,200'
 
 permissions:
   contents: read
@@ -55,6 +61,40 @@ jobs:
           if ($p.HasExited) { "it closed by itself with $($p.ExitCode)" }
           Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Directory | Where-Object Name -like '*Motion*' | ForEach-Object { Get-ChildItem $_.FullName -Recurse -File -Include *.log, *.txt -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName; Get-Content $_.FullName -Tail 30 } }
           Get-Process | Where-Object ProcessName -like 'SoftMotion*' | Stop-Process -Force
+      - name: Sign in with Google, as far as Google's own page
+        timeout-minutes: 8
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\SoftMotion\SoftMotion.exe"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type 'using System; using System.Runtime.InteropServices; public class W { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f); }'
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $m.Save("$pwd\shots\$name.png")
+          }
+          function Click($x, $y) { [W]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 400; [W]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 80; [W]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 2 }
+          $env:AM_SOFTWARE_RENDER = '1'
+          $env:JAVA_TOOL_OPTIONS = '-Dam.onboarding=done -Dam.whatsNew=off'
+          $files = "$env:APPDATA\SoftMotion\files"
+          $p = Start-Process $app -PassThru; Start-Sleep 30
+          $h = (Get-Process SoftMotion | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
+          [W]::SetWindowPos($h, 0, 0, 0, 1000, 700, 4) | Out-Null; [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 2; Shot 'google-1-home'
+          [System.Windows.Forms.SendKeys]::SendWait('^,'); Start-Sleep 3; Shot 'google-2-settings'
+          $page = '${{ inputs.page }}'.Split(','); $button = '${{ inputs.button }}'.Split(',')
+          Click $page[0] $page[1]; Shot 'google-3-page'
+          Click $button[0] $button[1]; Start-Sleep 15
+          Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | Format-Table ProcessName, MainWindowTitle
+          # What Google's page does at the end, here with a code Google never gave: the app must get it and say that it is no good.
+          $mark = Get-Content "$files\cloud\signin.json" -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+          if ($mark) {
+            "the app waits for the browser: $((Get-NetTCPConnection -State Listen -LocalPort $mark.port -ErrorAction SilentlyContinue).LocalAddress)"
+            try { $a = Invoke-WebRequest "http://127.0.0.1:$($mark.port)/?state=$([uri]::EscapeDataString($mark.state))&code=made-up" -UseBasicParsing; "the app's page answered $($a.StatusCode)" } catch { "the app's page did not answer: $($_.Exception.Message)" }
+          } else { 'no sign-in is under way' }
+          Start-Sleep 6; Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force
+          [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1; Shot 'google-5-after'
+          Get-Content "$files\worklog.txt" | Select-String 'cloud:|started'
+          Get-Process SoftMotion | Stop-Process -Force
       - name: Show the pictures
         if: always()
         run: |

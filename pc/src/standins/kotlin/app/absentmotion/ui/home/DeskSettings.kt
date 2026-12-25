@@ -85,6 +85,7 @@ enum class SettingsPage(val title: Int, val icon: () -> ImageVector) {
     Editor(R.string.settings_group_editor, { HomeIcons.Pencil }),
     Playback(R.string.settings_group_playback, { HomeIcons.ProjectsTabOff }),
     Projects(R.string.settings_group_projects, { HomeIcons.Folder }),
+    Cloud(R.string.cloud_title, { DeskIcons.Cloud }),
     Backup(R.string.settings_group_backup, { ChromeIcons.SavePreset }),
     Updates(R.string.desk_updates, { HomeIcons.Download }),
     Shortcuts(R.string.desk_shortcuts, { DeskIcons.Keyboard }),
@@ -97,6 +98,7 @@ enum class SettingsPage(val title: Int, val icon: () -> ImageVector) {
 
 internal object DeskIcons {
     val Globe = deskIcon("Globe", "M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12ZM2 12L22 12M12 2C14.5 4.7 15.8 8.2 15.8 12C15.8 15.8 14.5 19.3 12 22C9.5 19.3 8.2 15.8 8.2 12C8.2 8.2 9.5 4.7 12 2Z")
+    val Cloud = deskIcon("Cloud", "M6.5 19L17.5 19A4.5 4.5 0 0 0 18 10.03A6 6 0 0 0 6.35 11.2A4 4 0 0 0 6.5 19Z")
     val Warning = deskIcon("Warning", "M10.3 3.9L1.8 18A2 2 0 0 0 3.5 21L20.5 21A2 2 0 0 0 22.2 18L13.7 3.9A2 2 0 0 0 10.3 3.9ZM12 9L12 13M12 17L12.01 17")
     val Keyboard = deskIcon("Keyboard", "M4 6L20 6A2 2 0 0 1 22 8L22 16A2 2 0 0 1 20 18L4 18A2 2 0 0 1 2 16L2 8A2 2 0 0 1 4 6ZM6 10L6.01 10M10 10L10.01 10M14 10L14.01 10M18 10L18.01 10M8 14L16 14")
 }
@@ -117,6 +119,8 @@ internal fun DeskSettings(settings: AppSettings, initial: SettingsPage, onClose:
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.width(side).fillMaxHeight().background(Am.HomeBg).deskVerticalScroll(color = Am.Navy).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 for (entry in SettingsPage.entries) {
+                    // Whether this build knows its entry at Google is read from a file, so the page may join a moment later.
+                    if (entry == SettingsPage.Cloud && !app.absentmotion.library.cloud.CloudSync.available) continue
                     if (entry == SettingsPage.Language) Spacer(Modifier.height(10.dp))
                     SideItem(stringResource(entry.title), entry.icon(), page == entry, narrow) { page = entry }
                 }
@@ -161,6 +165,7 @@ internal fun DeskSettings(settings: AppSettings, initial: SettingsPage, onClose:
                                         }
                                     }
                                     SettingsPage.Projects -> ProjectsSettings(settings) {}
+                                    SettingsPage.Cloud -> CloudRows()
                                     SettingsPage.Backup -> BackupRows(settings, onRestored)
                                     else -> UpdateSettings(settings)
                                 }
