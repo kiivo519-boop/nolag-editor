@@ -251,6 +251,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
             generation++
             mediaScope.launch(Dispatchers.Main) { refreshMedia() }
         }
+        if (engine == null) GpuPrograms.open(context ?: android.content.Desk.context)
         return engine ?: NativeEngine(processor = processor).also { next ->
             engine = next
             effectCatalog.value.loadInto(next::loadEffect)
@@ -296,6 +297,59 @@ class EngineThread(private val background: Int, private val context: Context? = 
 
     fun setScene(next: Scene, timeMs: Int) = setSceneAt(next, timeMs)
 
+    private val warming = AtomicBoolean(false)
+
+    /** Draws a few moments of a project that was just opened out of sight, so that the first play does not wait for the graphics card to get ready. */
+    private suspend fun warmUp() {
+        val until = System.nanoTime() + 20_000_000_000L
+        while (!effectsReady || outSize.width <= 0 || renders == 0L || mediaJob?.isActive == true) {
+            if (closed || System.nanoTime() > until) return
+            delay(30)
+        }
+        if (GpuGuard.noGpu) return
+        val scene = mediaScene ?: return
+        val started = System.nanoTime()
+        var drawn = 0
+        var slowest = 0.0
+        for (at in warmMoments(scene, synchronized(this) { view?.timeMs } ?: 0)) {
+            while (playing || capturing) { if (closed) return; delay(100) }
+            val ms = withContext(dispatcher) { runCatching { drawUnseen(at) }.getOrNull() } ?: continue
+            drawn++
+            slowest = maxOf(slowest, ms)
+            delay(2)
+        }
+        requestRender()
+        app.absentmotion.library.WorkLog.add("got the effects ready: %d moments in %.0f ms, slowest %.0f ms; %s".format(java.util.Locale.ROOT, drawn, (System.nanoTime() - started) / 1e6, slowest, GpuPrograms.counts()))
+        keepPrograms()
+    }
+
+    private fun drawUnseen(timeMs: Int): Double? {
+        val scene = mediaScene
+        val v = synchronized(this) { view }
+        if (closed || playing || capturing || scene == null || v == null || outSize.width <= 0) return null
+        return app.absentmotion.platform.withAutoReleasePool {
+            applyPending(timeMs)
+            syncVideo(scene, timeMs, preview = true)
+            val started = System.nanoTime()
+            val target = org.jetbrains.skia.Bitmap()
+            try {
+                target.allocPixels(org.jetbrains.skia.ImageInfo((outSize.width / outDivisor).coerceAtLeast(1), (outSize.height / outDivisor).coerceAtLeast(1),
+                    org.jetbrains.skia.ColorType.BGRA_8888, org.jetbrains.skia.ColorAlphaType.PREMUL, org.jetbrains.skia.ColorSpace.sRGB))
+                val native = engine()
+                native.setCameraView(v.camera)
+                native.setAccurateBlur(v.accurateBlur)
+                native.renderPreview(target, timeMs.toDouble(), v.scale, v.dx, v.dy, background, v.selectedId, v.handles, v)
+            } finally { target.close() }
+            (System.nanoTime() - started) / 1e6
+        }
+    }
+
+    /** Keeps what the graphics card built for the next start; writes only when there is something new. */
+    private suspend fun keepPrograms() {
+        val new = withContext(dispatcher) { !closed && !playing && runCatching { engine?.keepPrograms() }.getOrNull() == true }
+        if (new) withContext(Dispatchers.IO) { runCatching { app.absentmotion.pc.engine.DesktopNative.savePrograms() } }
+    }
+
     private fun setSceneAt(next: Scene, timeMs: Int?) {
         ensureEffects()
         if (drawing != null && next.node !== mediaScene?.node) app.absentmotion.pc.engine.DesktopNative.stopPreview()
@@ -316,6 +370,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
             mediaJob?.cancel()
             mediaJob = mediaScope.launch { loadMedia(next) }.also { it.invokeOnCompletion { requestRender() } }
         }
+        if (context != null && warming.compareAndSet(false, true)) mediaScope.launch { warmUp() }
         requestRender()
     }
 
@@ -465,6 +520,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
         if (value) app.absentmotion.editor.PlayTrace.decoding = ::decoding
         VideoProxies.playing = value
         if (!value) requestRender()
+        if (!value && context != null) mediaScope.launch { delay(2_000); if (!playing) keepPrograms() }
     }
 
     suspend fun maxPictureSize(): Int = withContext(dispatcher) { if (closed) 1 else engine().maxPictureSize }
@@ -947,7 +1003,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
         mediaJob?.cancel()
         mediaScope.cancel()
         executor.execute {
-            try { closeVideos(); mosh?.close() }
+            try { closeVideos(); mosh?.close(); if (runCatching { engine?.keepPrograms() }.getOrNull() == true) runCatching { app.absentmotion.pc.engine.DesktopNative.savePrograms() } }
             finally { engine?.close(); engine = null; executor.shutdown() }
         }
     }

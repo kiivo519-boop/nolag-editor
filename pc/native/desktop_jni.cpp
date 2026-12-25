@@ -18,6 +18,7 @@
 #include "easing.h"
 #include "textanim.h"
 #include "gpu.h"
+#include "shader_store.h"
 #include "trails.h"
 #include "drawing.h"
 #include "text.h"
@@ -384,6 +385,20 @@ JNIEXPORT jlong JNICALL JNI(gpuBytes)(JNIEnv*, jobject, jlong h) {
 JNIEXPORT jstring JNICALL JNI(gpuName)(JNIEnv* e, jobject) {
     std::lock_guard<std::mutex> lock(GpuNameLock);
     return e->NewStringUTF(GpuName.c_str());
+}
+JNIEXPORT void JNICALL JNI(openPrograms)(JNIEnv* e, jobject, jstring path) { ShaderStore::Get().open(str(e, path)); }
+JNIEXPORT jboolean JNICALL JNI(keepPrograms)(JNIEnv*, jobject, jlong h) {
+    Desktop* d = ptr(h);
+    if (!d || !d->gpu || !d->gpu->context() || !ShaderStore::Get().changed()) return false;
+    d->gpu->keepPrograms();
+    return true;
+}
+JNIEXPORT jboolean JNICALL JNI(savePrograms)(JNIEnv*, jobject) { return ShaderStore::Get().save(); }
+JNIEXPORT jlongArray JNICALL JNI(programCounts)(JNIEnv* e, jobject) {
+    const std::vector<int64_t> counts = ShaderStore::Get().counts();
+    jlongArray out = e->NewLongArray((jsize)counts.size());
+    if (out) e->SetLongArrayRegion(out, 0, (jsize)counts.size(), (const jlong*)counts.data());
+    return out;
 }
 JNIEXPORT void JNICALL JNI(destroy)(JNIEnv*, jobject, jlong h) {
     AutoReleaseScope autoreleaseScope;

@@ -56,6 +56,10 @@ object DesktopNative {
     external fun lowerThread()
     external fun gpuBytes(handle: Long): Long
     external fun gpuName(): String
+    external fun openPrograms(path: String)
+    external fun keepPrograms(handle: Long): Boolean
+    external fun savePrograms(): Boolean
+    external fun programCounts(): LongArray
     external fun destroy(handle: Long)
     external fun loadEffect(handle: Long, xml: String): String
     external fun setScene(handle: Long, xml: String, keepHeld: Boolean = false): String?

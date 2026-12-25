@@ -66,6 +66,7 @@ class NativeEngine(backend: Backend = Backend.GANESH, processor: Boolean = false
     fun trim() { if (handle != 0L) DesktopNative.trim(handle) }
     fun release() { if (handle != 0L) DesktopNative.release(handle) }
     fun releaseBuffers() = trim()
+    fun keepPrograms(): Boolean = handle != 0L && DesktopNative.keepPrograms(handle)
     fun gpuBytes(): Long = if (handle == 0L) 0 else DesktopNative.gpuBytes(handle)
 
     fun renderPreview(target: org.jetbrains.skia.Bitmap, timeMs: Double, scale: Float, dx: Float, dy: Float, background: Int, selectedId: Long, handles: Int, view: PreviewView): Boolean {
