@@ -38,8 +38,8 @@ class SignInMark(val port: Int, val state: String, val verifier: String, val beg
 class GoogleSignIn(
     private val client: GoogleClient,
     private val page: (ok: Boolean) -> String,
-    private val signInPage: String = "https://accounts.google.com/o/oauth2/v2/auth",
-    private val tokenAddress: String = "https://oauth2.googleapis.com/token",
+    private val signInPage: String = PAGE,
+    private val tokenAddress: String = TOKENS,
     kept: SignInMark? = null,
 ) : Closeable {
     private val server = ServerSocket().apply {
@@ -110,10 +110,12 @@ class GoogleSignIn(
     override fun close() = server.close()
 
     companion object {
+        const val PAGE = "https://accounts.google.com/o/oauth2/v2/auth"
+        const val TOKENS = "https://oauth2.googleapis.com/token"
         const val LASTS_MS = 15 * 60_000L
         const val SCOPE = "https://www.googleapis.com/auth/drive.file"
 
-        fun renew(client: GoogleClient, refresh: String, tokenAddress: String = "https://oauth2.googleapis.com/token"): GoogleTokens =
+        fun renew(client: GoogleClient, refresh: String, tokenAddress: String = TOKENS): GoogleTokens =
             tokens(form(tokenAddress, "client_id" to client.id, "client_secret" to client.secret, "refresh_token" to refresh, "grant_type" to "refresh_token"), refresh)
 
         fun revoke(refresh: String, address: String = "https://oauth2.googleapis.com/revoke") { form(address, "token" to refresh) }

@@ -63,7 +63,7 @@ class DriveFile(val id: String, val name: String, val size: Long, val sha256: St
 
 class DriveAccount(val email: String, val free: Long)
 
-class DriveApi(private val token: (renew: Boolean) -> String, private val base: String = "https://www.googleapis.com") {
+class DriveApi(private val token: (renew: Boolean) -> String, private val base: String = BASE) {
     private fun headers(more: Map<String, String>, renew: Boolean) = more + ("Authorization" to "Bearer " + token(renew))
 
     private fun call(
@@ -172,6 +172,7 @@ class DriveApi(private val token: (renew: Boolean) -> String, private val base: 
     }
 
     companion object {
+        const val BASE = "https://www.googleapis.com"
         private const val FIELDS = "id,name,size,sha256Checksum,modifiedTime,appProperties"
         private const val JSON = "application/json; charset=UTF-8"
         private val UPLOAD = setOf(200, 201, 308)

@@ -39,6 +39,7 @@ import app.absentmotion.R
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.FullColor
 import app.absentmotion.editor.changeSettings
+import app.absentmotion.editor.gradeAll
 import app.absentmotion.editor.rename
 import app.absentmotion.editor.setElementOption
 import app.absentmotion.editor.switchLayer
@@ -76,6 +77,9 @@ internal fun DeskProjectPanel(state: EditorState, modifier: Modifier = Modifier)
             }
         }
         item(key = "settings") { DeskSettings(state) }
+        if (state.scene.layers.isNotEmpty()) item(key = "grade") {
+            Box(Modifier.padding(top = 12.dp)) { DeskToolRow(PanelIcons.ColorWheel, stringResource(R.string.grade_title), stringResource(R.string.grade_everything)) { state.gradeAll() } }
+        }
         item(key = "layers-title") { DeskHeading(stringResource(R.string.desk_layers), Modifier.padding(top = 16.dp, bottom = 4.dp)) }
         items(layers, key = { it.id }) { layer ->
             Row(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(6.dp)).hoverFill(6.dp, Am.Field).handCursor().clickable { state.switchLayer(layer.id) }.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {

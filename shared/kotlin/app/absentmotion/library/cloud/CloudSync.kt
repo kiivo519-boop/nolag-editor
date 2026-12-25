@@ -63,6 +63,11 @@ interface CloudHost {
     fun back()
 }
 
+/** Where Google is, and as whom the app comes there; tests have their own. */
+internal class CloudPlaces(
+    val client: GoogleClient? = null, val page: String = GoogleSignIn.PAGE, val tokens: String = GoogleSignIn.TOKENS, val drive: String = DriveApi.BASE,
+)
+
 /** Projects on all devices of one Google account: sign-in, and when the exchange runs. */
 object CloudSync {
     var view by globalState { mutableStateOf(CloudView()) }
@@ -89,6 +94,7 @@ object CloudSync {
     private var signing: Job? = null
     private var signIn: GoogleSignIn? = null
     @Volatile var host: CloudHost? = null
+    @Volatile internal var places = CloudPlaces()
 
     fun install(context: Context, open: () -> String?) {
         openId = open
@@ -101,7 +107,7 @@ object CloudSync {
         val app = context.applicationContext
         this.app = app
         scope.launch {
-            client = withContext(Dispatchers.IO) { runCatching { app.assets.open("google.txt").use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()?.let(GoogleClient::parse) }
+            client = places.client ?: withContext(Dispatchers.IO) { runCatching { app.assets.open("google.txt").use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()?.let(GoogleClient::parse) }
             available = client != null
             val account = withContext(Dispatchers.IO) { Account.read(folder(app)) }
             val client = client
@@ -164,7 +170,7 @@ object CloudSync {
         signing = scope.launch {
             var cameBack = false
             try {
-                val asked = withContext(Dispatchers.IO) { GoogleSignIn(client, ::page, kept = mark).also { writeMark(app, it.mark) } }
+                val asked = withContext(Dispatchers.IO) { GoogleSignIn(client, ::page, places.page, places.tokens, mark).also { writeMark(app, it.mark) } }
                 signIn = asked
                 WorkLog.add(if (mark == null) "cloud: the sign-in page opens" else "cloud: the app was closed during the sign-in, waiting for the browser again")
                 host?.waiting(true)
@@ -174,7 +180,7 @@ object CloudSync {
                         cameBack = true
                         WorkLog.add("cloud: the browser came back after ${(System.currentTimeMillis() - asked.mark.began) / 1000} s")
                     }
-                    val email = DriveApi({ tokens.access }).account().email
+                    val email = DriveApi({ tokens.access }, places.drive).account().email
                     val folder = folder(app)
                     // Another account knows nothing of what this one holds.
                     if (Account.read(folder, signedOut = true)?.email.let { it != null && it != email }) listOf("state.json", "incoming", "work").forEach { File(folder, it).deleteRecursively() }
@@ -288,7 +294,7 @@ object CloudSync {
 
         @Synchronized fun get(renew: Boolean): String {
             tokens?.takeIf { !renew && it.until > System.currentTimeMillis() }?.let { return it.access }
-            return try { GoogleSignIn.renew(client, refresh).also { tokens = it }.access } catch (e: CloudFailure) { throw if (e.reason == "invalid_grant") CloudFailure(401, e.reason) else e }
+            return try { GoogleSignIn.renew(client, refresh, places.tokens).also { tokens = it }.access } catch (e: CloudFailure) { throw if (e.reason == "invalid_grant") CloudFailure(401, e.reason) else e }
         }
     }
 
@@ -303,7 +309,7 @@ object CloudSync {
             val access = Access(client, account.refresh)
             var drawn = 0L
             val engine = CloudEngine(
-                folder(app), CloudFiles(app, { openId() }, { !job.isActive }), DriveApi(access::get), CloudDevice(device, sendDeviceName(app), PlatformFeatures.desktop),
+                folder(app), CloudFiles(app, { openId() }, { !job.isActive }), DriveApi(access::get, places.drive), CloudDevice(device, sendDeviceName(app), PlatformFeatures.desktop),
                 news = { scope.launch { tell(app, it) } },
                 progress = { p ->
                     val now = System.currentTimeMillis()
