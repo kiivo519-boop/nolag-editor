@@ -257,6 +257,47 @@ fun encodeRgba(pixels: ByteArray, width: Int, height: Int, settings: app.absentm
         if (reuse == null) bitmap.recycle()
     }
 }
+/** Has the screen refresh in step with a playback of [perSecond] frames a second, and as before some seconds after it. */
+@androidx.compose.runtime.Composable
+fun PlayScreenRate(playing: Boolean, perSecond: Double) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.LaunchedEffect(playing, perSecond) {
+        // Several short plays in a row need not change the screen each time.
+        if (playing) ScreenRequest.ask(view, perSecond) else { kotlinx.coroutines.delay(4000); ScreenRequest.leave(view) }
+    }
+    androidx.compose.runtime.DisposableEffect(view) { onDispose { ScreenRequest.leave(view) } }
+}
+private object ScreenRequest {
+    /** The screen's own rate while another one is asked for. */
+    private var usual: Float? = null
+
+    fun ask(view: android.view.View, perSecond: Double) {
+        val window = (view.context as? android.app.Activity)?.window ?: return
+        val display = view.display ?: return
+        val now = display.mode
+        val modes = display.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+        val own = usual ?: now.refreshRate
+        val rate = app.absentmotion.editor.screenRateFor(perSecond, own, modes.map { it.refreshRate })
+        val mode = modes.firstOrNull { it.refreshRate == rate } ?: return leave(view)
+        if (window.attributes.preferredDisplayModeId == mode.modeId) return
+        usual = own
+        set(window, mode.modeId)
+        app.absentmotion.library.WorkLog.add("screen: %.0f Hz asked for %.0f frames a second, was %.0f, can do %s".format(
+            java.util.Locale.ROOT, mode.refreshRate, perSecond, own, modes.map { it.refreshRate.roundToInt() }.distinct().sorted().joinToString(" ")))
+    }
+
+    fun leave(view: android.view.View) {
+        if (usual == null) return
+        usual = null
+        (view.context as? android.app.Activity)?.window?.let { set(it, 0) }
+    }
+
+    private fun set(window: android.view.Window, mode: Int) {
+        window.attributes = window.attributes.apply { preferredDisplayModeId = mode }
+        // A finger on the screen must not bring the faster rate back in the middle of a play.
+        if (Build.VERSION.SDK_INT >= 35) window.setFrameRateBoostOnTouchEnabled(mode == 0)
+    }
+}
 @androidx.compose.runtime.Composable
 fun ExportBars(dark: Boolean, running: Boolean) {
     val view = androidx.compose.ui.platform.LocalView.current

@@ -33,4 +33,11 @@ class PlayTraceTest {
         assertTrue(playsAlone(60, 58.0))
         assertFalse(playsAlone(60, 51.0))
     }
+
+    @Test fun tellsForHowManyRefreshesFramesStay() {
+        PlayTrace.begin(60)
+        listOf(0, 1, 1, 2, 3, 3, 4, 4, 4, 4, 4, 5, 6).forEach(PlayTrace::refreshed)
+        val text = PlayTrace.take()
+        assertTrue(text, "frames stay for 1 x3, 2 x2, 4+ x1 refreshes, longest 5" in text)
+    }
 }

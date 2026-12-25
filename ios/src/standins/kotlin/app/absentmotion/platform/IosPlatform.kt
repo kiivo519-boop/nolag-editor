@@ -645,3 +645,8 @@ internal fun encodeFrames(context: android.content.Context, out: java.io.File, w
 
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 fun <T> withAutoReleasePool(block: () -> T): T = kotlinx.cinterop.autoreleasepool { block() }
+
+/** The phone can ask its screen for a rate; here the picture is paced to the screen as it is. */
+@Suppress("UNUSED_PARAMETER")
+@androidx.compose.runtime.Composable
+fun PlayScreenRate(playing: Boolean, perSecond: Double) {}

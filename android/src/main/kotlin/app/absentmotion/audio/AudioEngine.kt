@@ -14,8 +14,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.util.Log
+import app.absentmotion.editor.PlayTrace
 import app.absentmotion.export.ExportAudio
 import app.absentmotion.model.Scene
+import kotlin.math.abs
 import kotlin.math.max
 
 class AudioEngine(context: Context) {
@@ -185,7 +187,7 @@ class AudioEngine(context: Context) {
 
     fun frameShown(frame: Int, ms: Int) { shownFrame = frame; shownMs = ms }
 
-    fun positionMs(): Double? = session?.let { s -> s.clock.positionMs()?.let(s.pace::projectMs) }
+    fun positionMs(): Double? = session?.let { s -> s.clock.pictureMs()?.let(s.pace::projectMs) }
 
     fun changeSpeed(speed: Double) { session?.pace?.wanted = speed }
 
@@ -257,7 +259,8 @@ class AudioEngine(context: Context) {
                 preroll()
                 val out = FloatArray(BLOCK * 2)
                 var written = 0L
-                repeat(3) {
+                // As much as fits is ready before the sound starts, so that a slow first block leaves no hole in it.
+                repeat((track.bufferSizeInFrames / BLOCK).coerceIn(3, 6)) {
                     if (stopRequested) return
                     mixBlock(out, pace.block(written, rate, BLOCK))
                     if (!writeAll(track, out)) return
@@ -283,7 +286,7 @@ class AudioEngine(context: Context) {
                     written += BLOCK
                     clock.submittedFrames = written
                     if (track.getTimestamp(stamp) && stamp.framePosition >= 0) {
-                        clock.stamp(stamp.framePosition, stamp.nanoTime)
+                        clock.stamp(stamp.framePosition, stamp.nanoTime, track.underrunCount == 0)
                         if (log && !measured && stamp.framePosition > 0) {
                             measured = true
                             Log.i("AMAudio", "output latency estimate=%.1fms measured=%.1fms".format(clock.latencyNs / 1e6, (AudioClock.learned[clock.route] ?: -1L) / 1e6))
@@ -374,29 +377,68 @@ internal class AudioClock(private val startMs: Double, private val rate: Int) {
     @Volatile var route = 0
     @Volatile private var measured = false
 
-    fun stamp(frames: Long, nanos: Long) {
-        if (!measured && frames > 0 && wallStart > 0 && !failed) { learned[route] = startLatency(frames, nanos, wallStart, rate); measured = true }
+    @Volatile private var settled = false
+    private var told = 0.0
+    private var toldAt = 0L
+
+    /** The first timestamps after a start can be far off, so what the next start waits for is measured again a little later, unless the sound had a hole until then ([clean] is false). */
+    fun stamp(frames: Long, nanos: Long, clean: Boolean = true) {
+        if (frames > 0 && wallStart > 0 && !failed) {
+            if (!measured) { learned[route] = startLatency(frames, nanos, wallStart, rate); measured = true }
+            if (!settled && frames >= rate * SETTLED_MS / 1000) {
+                settled = true
+                if (clean) learned[route] = startLatency(frames, nanos, wallStart, rate)
+                PlayTrace.sound = "sound expected after %.0f ms, came after %.0f ms%s".format(java.util.Locale.ROOT, latencyNs / 1e6, startLatency(frames, nanos, wallStart, rate) / 1e6, if (clean) "" else " with a hole")
+            }
+        }
         stamp = Stamp(frames, nanos)
     }
 
     fun stop(now: Long) { if (stoppedAt == 0L) stoppedAt = now }
 
     fun positionMs(now: Long = System.nanoTime()): Double? {
+        val heard = heardMs(stoppedAt.takeIf { it != 0L } ?: now) ?: return null
+        return maxOf(minOf(heard, limitMs()), reached).also { reached = it }
+    }
+
+    /**
+     * [positionMs] for the picture. When a timestamp shows that the sound is some way from where it was thought to be, the picture
+     * goes a little slower or faster until it is there, where it would stand still or jump.
+     */
+    @Synchronized fun pictureMs(now: Long = System.nanoTime()): Double? {
         val at = stoppedAt.takeIf { it != 0L } ?: now
+        val heard = heardMs(at) ?: return null
+        val limit = limitMs()
+        val went = ((at - toldAt) / 1e6).coerceAtLeast(0.0)
+        val off = heard - (told + went)
+        val next = when {
+            toldAt == 0L || told <= startMs || heard > limit || abs(off) > FAR_MS -> minOf(heard, limit)
+            else -> minOf(told + went + off.coerceIn(-went * BEND, went * BEND), limit)
+        }
+        val from = if (toldAt == 0L) startMs else told
+        told = maxOf(next, from)
+        toldAt = at
+        return told
+    }
+
+    private fun limitMs() = if (failed) Double.POSITIVE_INFINITY else startMs + submittedFrames * 1000.0 / rate
+
+    private fun heardMs(at: Long): Double? {
         val s = stamp
         val began = wallStart
         val lag = if (failed) 0L else latencyNs
-        val ms = when {
+        return when {
             s != null -> startMs + (s.frames + (at - s.nanos) * rate / 1e9).coerceAtLeast(0.0) * 1000.0 / rate
             began > 0 && (lag >= 0 || at - began > 1_500_000_000L) -> startMs + (at - began - lag.coerceAtLeast(0)).coerceAtLeast(0) / 1e6
-            else -> return null
+            else -> null
         }
-        val available = if (failed) ms else minOf(ms, startMs + submittedFrames * 1000.0 / rate)
-        return maxOf(available, reached).also { reached = it }
     }
 
     companion object {
         const val MAX_LATENCY_NS = 1_000_000_000L
+        private const val SETTLED_MS = 400L
+        private const val FAR_MS = 400.0
+        private const val BEND = 0.15
         val learned = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
         fun startLatency(frames: Long, nanos: Long, wallStart: Long, rate: Int): Long =

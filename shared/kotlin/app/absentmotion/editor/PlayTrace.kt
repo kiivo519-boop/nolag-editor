@@ -23,6 +23,28 @@ internal object PlayTrace {
     /** What the platform knows of its video decoding, or null. */
     @Volatile var decoding: (() -> String?)? = null
 
+    /** How long the sound took to come, against what the picture was timed by. */
+    @Volatile var sound: String? = null
+
+    private val holds = IntArray(4)
+    private var held = 0
+    private var heldFrame = -1
+    private var longest = 0
+
+    /** Called at every refresh with the frame that is due: tells for how many refreshes frames stay. */
+    @Synchronized fun refreshed(frame: Int) {
+        if (frame == heldFrame) { held++; return }
+        if (heldFrame >= 0) { holds[held.coerceIn(1, 4) - 1]++; longest = maxOf(longest, held) }
+        heldFrame = frame
+        held = 1
+    }
+
+    @Synchronized private fun stays(): String? {
+        val text = if (longest == 0) null else "frames stay for ${holds.indices.filter { holds[it] > 0 }.joinToString(", ") { "${it + 1}${if (it == 3) "+" else ""} x${holds[it]}" }} refreshes, longest $longest"
+        holds.fill(0); held = 0; heldFrame = -1; longest = 0
+        return text
+    }
+
     private val skips = ArrayList<String>()
     private var skipped = 0
     private val stretches = ArrayList<IntRange>()
@@ -61,9 +83,9 @@ internal object PlayTrace {
     fun take(): String {
         val parts = listOfNotNull(
             refresh.take()?.let { "refresh $it" }, turn.take()?.let { "turn $it" }, videos.take()?.let { "videos $it" },
-            seen.takeIf { it > 0 }?.let { "seen $it" }, "late $late, again $again".takeIf { late + again > 0 }, runCatching { decoding?.invoke() }.getOrNull(), places(),
+            seen.takeIf { it > 0 }?.let { "seen $it" }, "late $late, again $again".takeIf { late + again > 0 }, runCatching { decoding?.invoke() }.getOrNull(), stays(), sound, places(),
         )
-        late = 0; again = 0; seen = 0
+        late = 0; again = 0; seen = 0; sound = null
         return if (parts.isEmpty()) "" else " (${parts.joinToString("; ")})"
     }
 }

@@ -111,4 +111,58 @@ class AudioClockTest {
         assertEquals(1045.0, pace.projectMs(1050.0), 1e-9)
         assertEquals(1055.0, pace.projectMs(1070.0), 1e-9)
     }
+
+    /** Every refresh of a 90 Hz screen for two seconds, with the sound coming [late] ms after it was expected. */
+    private fun picture(late: Int): List<Pair<Double, Double>> {
+        val clock = AudioClock(0.0, 48_000)
+        clock.latencyNs = 60 * ms
+        clock.wallStart = 1000 * ms
+        clock.route = 99
+        try {
+            var stamped = 0.0
+            return (0..180).map { k ->
+                val at = k * 1000 / 90.0
+                if (at > 180 && at - stamped > 21) { stamped = at; clock.stamp(((at - 60 - late) * 48).toLong().coerceAtLeast(1), ((1000 + at) * 1e6).toLong()) }
+                clock.pictureMs(((1000 + at) * 1e6).toLong())!! to (at - 60 - late).coerceAtLeast(0.0)
+            }
+        } finally { AudioClock.learned.remove(99) }
+    }
+
+    @Test fun soundThatComesLaterThanExpectedDoesNotStopThePicture() {
+        for (late in listOf(120, 40, -30)) {
+            val shown = picture(late).map { it.first }.dropWhile { it <= 0.0 }
+            val steps = shown.zipWithNext { a, b -> b - a }
+            assertEquals("$late ms: no step back or stop", true, steps.all { it > 9.0 })
+            assertEquals("$late ms: no jump", true, steps.all { it < 13.0 })
+            val (picture, sound) = picture(late).last()
+            assertEquals("$late ms: together again", sound, picture, 1.0)
+        }
+    }
+
+    @Test fun thePictureStillWaitsForSoundThatIsNotThere() {
+        val clock = AudioClock(1000.0, 48_000)
+        clock.submittedFrames = 4800
+        clock.stamp(4320, 90 * ms)
+        clock.pictureMs(95 * ms)
+        assertEquals(1100.0, clock.pictureMs(300 * ms)!!, 1e-6)
+        assertEquals(1100.0, clock.pictureMs(3000 * ms)!!, 1e-6)
+        clock.stop(3000 * ms)
+        assertEquals(1100.0, clock.pictureMs(3500 * ms)!!, 1e-6)
+    }
+
+    @Test fun theNextStartIsTimedByALaterMeasurement() {
+        val before = HashMap(AudioClock.learned)
+        try {
+            val clock = AudioClock(0.0, 48_000)
+            clock.route = 7
+            clock.wallStart = 1000 * ms
+            clock.stamp(480, 1020 * ms)
+            assertEquals(10 * ms, AudioClock.learned[7])
+            clock.stamp(48 * 500, 1600 * ms)
+            assertEquals(100 * ms, AudioClock.learned[7])
+        } finally {
+            AudioClock.learned.clear()
+            AudioClock.learned.putAll(before)
+        }
+    }
 }

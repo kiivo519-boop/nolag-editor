@@ -19,6 +19,7 @@ internal class PlayheadPacer(private val start: Int) {
     private var begun = false
     private var even = 0.0
     private var frame = start
+    private var other = 0
 
     /** [passed] is how many frames the clock has gone since the start, [perSecond] how many it goes, [now] when this refresh came. */
     fun next(passed: Double, perSecond: Double, now: Long): Int {
@@ -33,8 +34,11 @@ internal class PlayheadPacer(private val start: Int) {
         last = now
         if (took <= 0) return frame
         steps[count++ % WINDOW] = took
-        val known = minOf(count, WINDOW)
-        val perRefresh = steps.copyOf(known).apply { sort() }[known / 2] * perSecond
+        // The screen has got another rate: what was learned of the old one is no use.
+        val usually = median()
+        other = if (took > usually * 1.25) maxOf(other, 0) + 1 else if (took < usually * 0.8) minOf(other, 0) - 1 else 0
+        if (abs(other) >= CHANGED) { count = 0; other = 0; repeat(SETTLED) { steps[count++] = took } }
+        val perRefresh = median() * perSecond
         even += if (count >= SETTLED) perRefresh else took * perSecond
         val off = passed - even
         val most = LAG * maxOf(1.0, perRefresh)
@@ -48,8 +52,14 @@ internal class PlayheadPacer(private val start: Int) {
         return frame
     }
 
+    private fun median(): Double {
+        val known = minOf(count, WINDOW)
+        return steps.copyOf(known).apply { sort() }[known / 2]
+    }
+
     private companion object {
         const val WINDOW = 31
+        const val CHANGED = 4
         const val SETTLED = 6
         const val PULL = 0.2
         const val LAG = 0.6

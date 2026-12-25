@@ -8,6 +8,7 @@ import app.absentmotion.media.videoUris
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.platform.Log
 import app.absentmotion.platform.BackHandler
+import app.absentmotion.platform.PlayScreenRate
 import app.absentmotion.audio.soundUri
 import app.absentmotion.ai.AiKind
 import app.absentmotion.ai.aiMarks
@@ -432,6 +433,7 @@ private fun Playback(state: EditorState) {
         view.keepScreenOn = state.playing
         onDispose { view.keepScreenOn = false }
     }
+    PlayScreenRate(state.playing, state.scene.fps * state.settings.playbackSpeed / 4.0)
     // The sound is opened where the playhead rests, or play would stand still until it is.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(state, lifecycle) {
@@ -498,6 +500,7 @@ private fun Playback(state: EditorState) {
                     state.frame = maxOf(frame, startFrame)
                 }
                 shown = state.frame
+                PlayTrace.refreshed(shown)
                 audio?.frameShown(shown, state.scene.frameStart(shown))
             }
         } finally {
