@@ -435,6 +435,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
             try { withContext(dispatcher) { handed = true; if (closed || videos.containsKey(uri)) source.close() else videos[uri] = source } } finally { if (!handed) source.close() }
             requestRender()
             if (uri in unloaded) changed = true
+            if (context != null && announce && described.add(uri)) mediaScope.launch { describe(context, uri, source as? NativeVideoSource) }
         }
         context?.let { app ->
             if (announce) { scene.backwardVideoUris().forEach { VideoProxies.requestBackward(app, it) }; scene.videoUris().forEach { VideoProxies.request(app, it) } }
@@ -446,6 +447,14 @@ class EngineThread(private val background: Int, private val context: Context? = 
             unloaded = missing
         }
         if (changed) pictureRevision.update { it + 1 }
+    }
+
+    private val described = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** What a video is like inside, for the work log: long ways between key frames and uneven frames look like a slow app. */
+    private fun describe(context: Context, uri: String, source: NativeVideoSource?) {
+        val frames = runCatching { app.absentmotion.media.describeFrames(app.absentmotion.media.VideoSources.timestamps(context, uri), app.absentmotion.media.VideoSources.syncGapUs(context, uri)) }.getOrNull() ?: return
+        app.absentmotion.library.WorkLog.add("video ${source?.info?.let { "${it.width}x${it.height}" } ?: "?"}: $frames")
     }
 
     private suspend fun loadProxies(app: Context, scene: Scene) = proxyLock.withLock {
@@ -596,9 +605,16 @@ class EngineThread(private val background: Int, private val context: Context? = 
         }
     }
 
+    /** A copy of the same size is only there because the original has few key frames: the still preview stays with it, as the original may take seconds to get to a frame. */
+    private fun sharperOriginal(uri: String): Boolean {
+        val copy = proxies[uri]?.second?.info ?: return true
+        val original = (videos[uri] as? NativeVideoSource)?.info ?: return true
+        return original.width > copy.width || original.height > copy.height
+    }
+
     private fun syncVideo(scene: Scene?, timeMs: Int, exact: Boolean = true, strict: Boolean = false, preview: Boolean = false): Boolean {
         scene ?: return true
-        fun source(uri: String): AutoCloseable? = (if (preview) proxies[uri]?.second else null) ?: videos[uri] ?: proxies[uri]?.second
+        fun source(uri: String): AutoCloseable? = (if (preview || !exact && !sharperOriginal(uri)) proxies[uri]?.second else null) ?: videos[uri] ?: proxies[uri]?.second
         var current = true
         unshown = false
         unseen = false
@@ -691,7 +707,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
                 val h = (outSize.height / outDivisor).coerceAtLeast(1)
                 val now = System.nanoTime()
                 if (v.timeMs != liveTime) { liveTime = v.timeMs; movedAt = now }
-                val sharp = proxies.isNotEmpty() && !playing && now - movedAt >= SHARP_AFTER_MS * 1_000_000L
+                val sharp = proxies.keys.any(::sharperOriginal) && !playing && now - movedAt >= SHARP_AFTER_MS * 1_000_000L
                 if (sharp != sharpShown) {
                     sharpShown = sharp
                     engine().forgetHeld()
@@ -706,6 +722,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
                     app.absentmotion.editor.PlayTrace.videos.add((System.nanoTime() - now) / 1e6)
                     if (!synced) app.absentmotion.editor.PlayTrace.late++
                     if (v.timeMs == lastMoment) app.absentmotion.editor.PlayTrace.again++
+                    else mediaScene?.fps?.let { app.absentmotion.editor.PlayTrace.step(lastMoment, v.timeMs, it) }
                 }
                 if (!synced) mediaScope.launch { delay(8); requestRender() }
                 val sceneChanged = shownScene?.node !== renderedScene

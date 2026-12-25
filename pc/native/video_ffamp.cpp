@@ -131,7 +131,7 @@ struct Lane {
     std::shared_ptr<Buffers> buffers = std::make_shared<Buffers>();
     std::set<int64_t> failed;
     int64_t want = -1, stride = 1, jumped = 1, from = -1;
-    bool quit = false;
+    bool quit = false, ended = false;
     std::thread worker;
     int64_t at = -1, shownIndex = -1, owner = INT64_MIN;
     uint64_t used = 0;
@@ -253,6 +253,8 @@ struct Lane {
             std::erase_if(failed, [&](int64_t i) { return i < want || i > reach; });
             ready.notify_all();
         }
+        ended = true;
+        ready.notify_all();
     }
 
     int show(jlong desktop, const std::string& uri, int64_t index, int waitMs, int64_t layer) {
@@ -328,6 +330,23 @@ void Retire(std::unique_ptr<Lane> lane) {
     }
     lane->wake.notify_all();
     std::thread([dead = std::move(lane)]() mutable { dead.reset(); }).detach();
+}
+
+// A decoder on its way from a far key frame cannot be stopped; waiting for it here would stop the preview for up to seconds.
+void RetireAll(std::vector<std::unique_ptr<Lane>>& lanes) {
+    for (auto& lane : lanes) {
+        lane->shown.reset();
+        { std::lock_guard<std::mutex> hold(lane->lock); lane->quit = true; }
+        lane->wake.notify_all();
+    }
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(8);
+    for (auto& lane : lanes) {
+        bool ended;
+        { std::unique_lock<std::mutex> hold(lane->lock); ended = lane->ready.wait_until(hold, until, [&] { return lane->ended; }); }
+        // Whoever is done lets go of the file at once.
+        if (ended) lane.reset(); else Retire(std::move(lane));
+    }
+    lanes.clear();
 }
 
 struct Video {
@@ -456,10 +475,13 @@ JNIEXPORT jdoubleArray JNICALL JNI(ffampWork)(JNIEnv* e, jobject) {
     if (result) e->SetDoubleArrayRegion(result, 0, 4, values);
     return result;
 }
-JNIEXPORT void JNICALL JNI(ffampVideoClose)(JNIEnv*, jobject, jlong v) { delete video(v); }
+JNIEXPORT void JNICALL JNI(ffampVideoClose)(JNIEnv*, jobject, jlong v) {
+    RetireAll(video(v)->lanes);
+    delete video(v);
+}
 JNIEXPORT jint JNICALL JNI(ffampVideoRest)(JNIEnv*, jobject, jlong v) {
     const jint rested = (jint)video(v)->lanes.size();
-    video(v)->lanes.clear();
+    RetireAll(video(v)->lanes);
     return rested;
 }
 JNIEXPORT void JNICALL JNI(ffampFullFrames)(JNIEnv*, jobject, jboolean on) { WantedSide = on == JNI_TRUE ? 0 : kPreviewSide; }
