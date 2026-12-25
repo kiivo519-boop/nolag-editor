@@ -1,4 +1,5 @@
 #include "gpu.h"
+#include "shader_store.h"
 #ifdef _WIN32
 #include <windows.h>
 static void* OpenVulkan() { return LoadLibraryExW(L"vulkan-1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); }
@@ -48,6 +49,7 @@ struct VulkanGpu : DesktopGpu {
     VkDevice device = VK_NULL_HANDLE;
     sk_sp<GrDirectContext> gpu;
     GrDirectContext* context() override { return gpu.get(); }
+    void keepPrograms() override { if (gpu && !gpu->abandoned()) gpu->storeVkPipelineCacheData(size_t(32) << 20); }
     ~VulkanGpu() override {
         if (gpu) gpu->releaseResourcesAndAbandonContext();
         gpu.reset();
@@ -164,7 +166,10 @@ struct VulkanGpu : DesktopGpu {
         backend.fGetProc = proc;
         backend.fMemoryAllocator = skgpu::VulkanMemoryAllocators::Make(backend, skgpu::ThreadSafe::kYes);
         if (!backend.fMemoryAllocator) return false;
-        gpu = GrDirectContexts::MakeVulkan(backend);
+        ShaderStore::Get().use(name);
+        GrContextOptions options;
+        options.fPersistentCache = &ShaderStore::Get();
+        gpu = GrDirectContexts::MakeVulkan(backend, options);
         return gpu != nullptr;
     }
 };

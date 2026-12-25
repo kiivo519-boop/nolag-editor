@@ -85,3 +85,13 @@ internal fun LongArray.ptsAt(timeUs: Long): Long {
     val found = binarySearch(timeUs)
     return this[if (found >= 0) found else (-found - 2).coerceAtLeast(0)]
 }
+
+/** How a video is made, in one line: its rate, the longest way between key frames and the places where its own frames are uneven. */
+internal fun describeFrames(stamps: LongArray, syncGapUs: Long): String {
+    val gaps = LongArray((stamps.size - 1).coerceAtLeast(0)) { stamps[it + 1] - stamps[it] }
+    val usual = gaps.sortedArray().let { if (it.isEmpty()) 0L else it[it.size / 2] }
+    val uneven = gaps.indices.filter { usual > 0 && gaps[it] > usual * 3 / 2 }
+    fun seconds(us: Long) = "%.1f".format(java.util.Locale.ROOT, us / 1e6)
+    return "%.2f frames a second, key frames up to %s s apart".format(java.util.Locale.ROOT, estimatedFps(stamps) ?: 0f, seconds(syncGapUs.coerceAtMost(3_600_000_000L))) +
+        if (uneven.isEmpty()) ", frames even" else ", frames held longer in ${uneven.size} places, up to ${uneven.maxOf { gaps[it] } / 1000} ms: at ${uneven.take(12).joinToString(" ") { seconds(stamps[it]) }}${if (uneven.size > 12) " and on" else ""} s"
+}

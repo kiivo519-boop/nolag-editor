@@ -5,16 +5,20 @@ on:
     inputs:
       tag:
         description: Pre-release whose installer is run
-        required: true
+        required: false
+      run:
+        description: Or the build run that kept its installer
+        required: false
       page:
         description: Where Google Drive is in the settings, x,y
-        default: '120,300'
+        default: '110,280'
       button:
         description: Where the sign-in is on that page, x,y
-        default: '500,200'
+        default: '400,217'
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   check:
@@ -27,8 +31,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          BUILD: ${{ inputs.run }}
         run: |
-          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p '*setup.exe' -O setup.exe
+          if ($env:BUILD) { gh run download $env:BUILD -R $env:GITHUB_REPOSITORY -n setup -D kept; Move-Item kept\*setup.exe setup.exe }
+          else { gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p '*setup.exe' -O setup.exe }
           Get-FileHash setup.exe | Format-List
           $p = Start-Process .\setup.exe -ArgumentList '--quiet','--no-launch','--log',"$pwd\setup.log" -PassThru
           if (-not $p.WaitForExit(300000)) { Get-Content setup.log -Tail 40; throw 'the installer did not finish' }
@@ -61,6 +67,34 @@ jobs:
           if ($p.HasExited) { "it closed by itself with $($p.ExitCode)" }
           Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Directory | Where-Object Name -like '*Motion*' | ForEach-Object { Get-ChildItem $_.FullName -Recurse -File -Include *.log, *.txt -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName; Get-Content $_.FullName -Tail 30 } }
           Get-Process | Where-Object ProcessName -like 'SoftMotion*' | Stop-Process -Force
+      - name: How a heavy edit starts, on a graphics card imitated by the processor
+        timeout-minutes: 8
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\SoftMotion\SoftMotion.exe"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type 'using System; using System.Runtime.InteropServices; public class V { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
+          $icd = Get-ChildItem 'C:\Program Files\Google\Chrome\Application', 'C:\Program Files (x86)\Microsoft\Edge\Application' -Recurse -Filter vk_swiftshader_icd.json -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $icd) { 'no imitated graphics card here'; exit 0 }
+          $icd.FullName
+          Copy-Item "$($icd.DirectoryName)\vulkan-1.dll" C:\Windows\System32\ -ErrorAction SilentlyContinue
+          New-Item 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -Force | Out-Null
+          New-ItemProperty 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -Name $icd.FullName -Value 0 -PropertyType DWord -Force | Out-Null
+          $env:JAVA_TOOL_OPTIONS = '-Dam.onboarding=done -Dam.whatsNew=off'
+          $env:AM_VULKAN_CPU = '1'
+          Remove-Item "$env:APPDATA\SoftMotion\gpu-*" -ErrorAction SilentlyContinue
+          foreach ($i in 1, 2) {
+            $p = Start-Process $app -ArgumentList "$pwd\testdata\scenes\start.xml" -PassThru; Start-Sleep 40
+            $h = (Get-Process SoftMotion | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
+            [V]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+            [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 25
+            [System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep 14
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $m.Save("$pwd\shots\start-$i.png")
+            Get-Process SoftMotion | Stop-Process -Force; Start-Sleep 2
+          }
+          Get-ChildItem "$env:APPDATA\SoftMotion\cache\gpu*", "$env:APPDATA\SoftMotion\gpu*" -ErrorAction SilentlyContinue | Select-Object Name, Length
+          Get-Content "$env:APPDATA\SoftMotion\files\worklog.txt" -Tail 24 | ForEach-Object { "LOG $_" }
       - name: How evenly a clip plays
         timeout-minutes: 6
         run: |
@@ -69,19 +103,33 @@ jobs:
           Add-Type 'using System; using System.Runtime.InteropServices; public class F { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
           $env:JAVA_TOOL_OPTIONS = '-Dam.onboarding=done -Dam.whatsNew=off'
           $env:AM_SOFTWARE_RENDER = '1'
-          $clip = 'file:///' + ("$pwd\testdata\media\test-60fps.mp4" -replace '\\', '/')
-          foreach ($side in 1080, 480) {
-            "<scene title=`"play$side`" width=`"$side`" height=`"$side`" fps=`"60`" totalTime=`"7900`" bgcolor=`"#ff000000`"><media uri=`"$clip`" filename=`"test-60fps.mp4`" type=`"video/mp4`" width=`"1920`" height=`"1080`" duration=`"8000000`" fps=`"60`"/><shape id=`"100`" label=`"v`" startTime=`"0`" endTime=`"7900`" fillType=`"media`" mediaFillMode=`"fill`" s=`".rect`" fillVideo=`"$clip`" outTime=`"7900`"><transform><location value=`"$($side/2),$($side/2)`"/></transform><property name=`"size`" type=`"vec2`" value=`"$($side/2),$($side/2)`"/></shape></scene>" | Set-Content "$pwd\play$side.xml" -Encoding utf8
-            $p = Start-Process $app -ArgumentList "$pwd\play$side.xml" -PassThru; Start-Sleep 40
+          foreach ($side in '', '-small') {
+            $p = Start-Process $app -ArgumentList "$pwd\testdata\media\test-60fps$side.mp4" -PassThru; Start-Sleep 45
             $h = (Get-Process SoftMotion | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
             [F]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
             foreach ($i in 1, 2, 3) { [System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep 12 }
             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $m.Save("$pwd\shots\play-$side.png")
+            [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $m.Save("$pwd\shots\play$side.png")
             Get-Process SoftMotion | Stop-Process -Force; Start-Sleep 2
           }
           Get-Content "$env:APPDATA\SoftMotion\files\worklog.txt" | Select-String 'played|started|copy'
+      - name: Play and stop in one place of a clip with few key frames
+        timeout-minutes: 6
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\SoftMotion\SoftMotion.exe"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type 'using System; using System.Runtime.InteropServices; public class K { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
+          $env:JAVA_TOOL_OPTIONS = '-Dam.onboarding=done -Dam.whatsNew=off'
+          $env:AM_SOFTWARE_RENDER = '1'
+          $p = Start-Process $app -ArgumentList "$pwd\testdata\media\test-rare-keys.mp4" -PassThru; Start-Sleep 100
+          $h = (Get-Process SoftMotion | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
+          [K]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+          foreach ($i in 1, 2, 3, 4) { [System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep -Milliseconds 2600; [System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep -Milliseconds 900 }
+          # The place where it stopped gets prepared frames; then the whole clip plays through that place, twice.
+          foreach ($i in 1, 2) { Start-Sleep 12; [System.Windows.Forms.SendKeys]::SendWait('{HOME}'); Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep 16 }
+          Start-Sleep 1; Get-Process SoftMotion | Stop-Process -Force; Start-Sleep 2
+          Get-Content "$env:APPDATA\SoftMotion\files\worklog.txt" -Tail 16 | ForEach-Object { "LOG $_" }
       - name: Sign in with Google, as far as Google's own page
         timeout-minutes: 8
         run: |

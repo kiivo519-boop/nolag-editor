@@ -53,7 +53,7 @@ jobs:
       - name: The exchange between devices
         run: |
           mkdir -p pc/build/native && touch pc/build/native/libamdesktop.so
-          cd pc && ./gradlew --no-daemon test -x nativeBuild --tests "app.absentmotion.pc.Cloud*" --tests "app.absentmotion.pc.GoogleSignInTest"
+          cd pc && ./gradlew --no-daemon test -x nativeBuild --tests "app.absentmotion.pc.Cloud*" --tests "app.absentmotion.pc.GoogleSignInTest" --tests "app.absentmotion.engine.GpuProgramsTest"
       - name: How it looks
         if: always()
         run: for f in pc/build/ui-shots/cloud/*.png; do [ -f "$f" ] || continue; echo "SHOT $f"; base64 -w0 "$f"; echo; done

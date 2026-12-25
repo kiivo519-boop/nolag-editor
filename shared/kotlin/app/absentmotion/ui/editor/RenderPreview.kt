@@ -228,7 +228,7 @@ private fun PlaybackWatch(state: EditorState) {
         val waitedMs = (System.nanoTime() - pressed) / 1e6
         val shown = ShownFrames(state)
         PreviewCache.player?.takeUnpackMs()
-        app.absentmotion.editor.PlayTrace.begin()
+        app.absentmotion.editor.PlayTrace.begin(state.scene.fps)
         val meter = FpsMeter(state.scene.fps, state.frame, shown.count(), System.nanoTime())
         val started = System.nanoTime()
         var slowest = 0.0
@@ -262,7 +262,7 @@ private fun PlaybackWatch(state: EditorState) {
             val seconds = (System.nanoTime() - started) / 1e9
             last?.let { reading ->
                 val total = shown.live + shown.cached
-                if (liveSeconds >= 1) PreviewCache.notePace(state.scene.fps, liveFrames / liveSeconds)
+                if (liveSeconds >= 1) PreviewCache.notePace(PreviewCache.keyOf(state).projectId, state.scene.fps, liveFrames / liveSeconds)
                 WorkLog.add("played %.1f s at frame %d: %.1f of %d FPS, from %s to %d, by second %s, moved after %.0f ms, dropped %d, prepared %d (%.1f ms to unpack), drawn now %d, slowest %.0f ms%s, quality %s, copies %s; %s".format(java.util.Locale.ROOT,
                     seconds, state.frame, total / seconds, reading.projectFps, if (lowest == Int.MAX_VALUE) "?" else "$lowest", highest, bySecond.joinToString(" ").ifEmpty { "?" }, waitedMs, reading.dropped, shown.cached, PreviewCache.player?.takeUnpackMs() ?: 0.0, shown.live, slowest, app.absentmotion.editor.PlayTrace.take(),
                     state.settings.previewQuality.name, if (state.settings.useProxies) "on" else "off", projectSummary(state.scene).replace('\n', ' ')))

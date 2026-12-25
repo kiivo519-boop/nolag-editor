@@ -178,6 +178,20 @@ class CloudEngineTest {
         assertEquals(mapOf("Edit" to "mine", "Edit (PC)" to "two"), phone.words())
     }
 
+    @Test fun `an open project that is closed as it was gives way to the newer one`() {
+        pc.save("a", "Edit", "one"); pc.sync(); phone.sync()
+        val id = phone.id("Edit")
+        phone.editor = id
+        pc.save("a", "Edit", "two"); pc.sync(); phone.sync()
+        // The editor saves once more when it closes, with the same content.
+        phone.save(id, "Edit", "one"); phone.sync()
+        assertEquals(mapOf("Edit" to "one"), phone.words())
+        phone.editor = null
+        phone.sync(); pc.sync(); phone.sync()
+        assertEquals(mapOf("Edit" to "two"), phone.words())
+        assertEquals(mapOf("Edit" to "two"), pc.words())
+    }
+
     @Test fun `a project opened just before it was replaced loses nothing`() {
         pc.save("a", "Edit", "one"); pc.sync(); phone.sync()
         val id = phone.id("Edit")

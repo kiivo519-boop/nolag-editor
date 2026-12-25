@@ -1,0 +1,93 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<scene title="Start" width="1080" height="1080" exportWidth="1080" exportHeight="1080" precompose="dynamicResolution" bgcolor="#ff1b1d27" totalTime="10000" fps="60" am="app.absentmotion" amplatform="android" retime="freeze" retimeAdaptFPS="false">
+  <shape id="2001" label="Shape 1" startTime="0" endTime="1500" fillType="color" mediaFillMode="fill" s=".roundrect">
+    <transform>
+      <location value="540.000000,540.000000,0.000000" />
+      <scale value="4.000000,4.000000" />
+    </transform>
+    <fillColor value="#ff49b4f2" />
+    <property name="size" type="vec2" value="100.000000,100.000000" />
+    <effect id="absent.deepglow" />
+  </shape>
+  <shape id="2002" label="Shape 2" startTime="1000" endTime="2500" fillType="color" mediaFillMode="fill" s=".circle">
+    <transform>
+      <location value="540.000000,540.000000,0.000000" />
+      <scale value="4.000000,4.000000" />
+    </transform>
+    <fillColor value="#ff63e02e" />
+    <property name="size" type="vec2" value="100.000000,100.000000" />
+    <effect id="absent.liveoutline" />
+  </shape>
+  <shape id="2003" label="Shape 3" startTime="2000" endTime="3500" fillType="color" mediaFillMode="fill" s=".roundrect">
+    <transform>
+      <location value="540.000000,540.000000,0.000000" />
+      <scale value="4.000000,4.000000" />
+    </transform>
+    <fillColor value="#ff7e0b6a" />
+    <property name="size" type="vec2" value="100.000000,100.000000" />
+    <effect id="absent.fireaura" />
+  </shape>
+  <shape id="2004" label="Shape 4" startTime="3000" endTime="4500" fillType="color" mediaFillMode="fill" s=".circle">
+    <transform>
+      <location value="540.000000,540.000000,0.000000" />
+      <scale value="4.000000,4.000000" />
+    </transform>
+    <fillColor value="#ff9836a6" />
+    <property name="size" type="vec2" value="100.000000,100.000000" />
+    <effect id="absent.ascii" />
+  </shape>
+  <shape id="2005" label="Shape 5" startTime="4000" endTime="5500" fillType="color" mediaFillMode="fill" s=".roundrect">
+    <transform>
+      <location value="540.000000,540.000000,0.000000" />
+      <scale value="4.000000,4.000000" />
+    </transform>
+    <fillColor value="#ffb261e2" />
+    <property name="size" type="vec2" value="100.000000,100.000000" />
+    <effect id="absent.autoshake" />
+  </shape>
+  <shape id="2006" label="Shape 6" startTime="5000" endTime="6500" fillType="color" mediaFillMode="fill" s=".circle">
+    <transform>
+      <location value="540.000000,540.000000,0.000000" />
+      <scale value="4.000000,4.000000" />
+    </transform>
+    <fillColor value="#ffcc8d1e" />
+    <property name="size" type="vec2" value="100.000000,100.000000" />
+    <effect id="absent.blobtrack" />
+  </shape>
+  <shape id="2007" label="Shape 7" startTime="6000" endTime="7500" fillType="color" mediaFillMode="fill" s=".roundrect">
+    <transform>
+      <location value="540.000000,540.000000,0.000000" />
+      <scale value="4.000000,4.000000" />
+    </transform>
+    <fillColor value="#ffe6b85a" />
+    <property name="size" type="vec2" value="100.000000,100.000000" />
+    <effect id="absent.beatshake" />
+  </shape>
+  <shape id="2008" label="Shape 8" startTime="7000" endTime="8500" fillType="color" mediaFillMode="fill" s=".circle">
+    <transform>
+      <location value="540.000000,540.000000,0.000000" />
+      <scale value="4.000000,4.000000" />
+    </transform>
+    <fillColor value="#ff00e396" />
+    <property name="size" type="vec2" value="100.000000,100.000000" />
+    <effect id="absent.fabric" />
+  </shape>
+  <shape id="2009" label="Shape 9" startTime="8000" endTime="9500" fillType="color" mediaFillMode="fill" s=".roundrect">
+    <transform>
+      <location value="540.000000,540.000000,0.000000" />
+      <scale value="4.000000,4.000000" />
+    </transform>
+    <fillColor value="#ff1b0ed2" />
+    <property name="size" type="vec2" value="100.000000,100.000000" />
+    <effect id="absent.neonaura" />
+  </shape>
+  <shape id="2010" label="Shape 10" startTime="9000" endTime="10000" fillType="color" mediaFillMode="fill" s=".circle">
+    <transform>
+      <location value="540.000000,540.000000,0.000000" />
+      <scale value="4.000000,4.000000" />
+    </transform>
+    <fillColor value="#ff353a0e" />
+    <property name="size" type="vec2" value="100.000000,100.000000" />
+    <effect id="absent.lumakey" />
+  </shape>
+</scene>

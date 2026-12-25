@@ -804,7 +804,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     lastRenderMs = (System.nanoTime() - started) / 1e6
                     if (RenderStats.recording) RenderStats.add(lastRenderMs, v.timeMs)
                     renders++
-                    if (v.timeMs != lastMoment) { lastMoment = v.timeMs; moments++ }
+                    if (v.timeMs != lastMoment) { lastMoment = v.timeMs; moments++; app.absentmotion.editor.PlayTrace.step(v.timeMs) }
                     if (presentedTo.value !== surface) presentedTo.value = surface
                     if (exact) renderedView.value = RenderedView(shownSerial, v.timeMs)
                 }
