@@ -8,10 +8,10 @@ on:
         required: true
       page:
         description: Where Google Drive is in the settings, x,y
-        default: '120,300'
+        default: '110,280'
       button:
         description: Where the sign-in is on that page, x,y
-        default: '500,200'
+        default: '400,217'
 
 permissions:
   contents: read
@@ -69,16 +69,14 @@ jobs:
           Add-Type 'using System; using System.Runtime.InteropServices; public class F { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
           $env:JAVA_TOOL_OPTIONS = '-Dam.onboarding=done -Dam.whatsNew=off'
           $env:AM_SOFTWARE_RENDER = '1'
-          $clip = 'file:///' + ("$pwd\testdata\media\test-60fps.mp4" -replace '\\', '/')
-          foreach ($side in 1080, 480) {
-            "<scene title=`"play$side`" width=`"$side`" height=`"$side`" fps=`"60`" totalTime=`"7900`" bgcolor=`"#ff000000`"><media uri=`"$clip`" filename=`"test-60fps.mp4`" type=`"video/mp4`" width=`"1920`" height=`"1080`" duration=`"8000000`" fps=`"60`"/><shape id=`"100`" label=`"v`" startTime=`"0`" endTime=`"7900`" fillType=`"media`" mediaFillMode=`"fill`" s=`".rect`" fillVideo=`"$clip`" outTime=`"7900`"><transform><location value=`"$($side/2),$($side/2)`"/></transform><property name=`"size`" type=`"vec2`" value=`"$($side/2),$($side/2)`"/></shape></scene>" | Set-Content "$pwd\play$side.xml" -Encoding utf8
-            $p = Start-Process $app -ArgumentList "$pwd\play$side.xml" -PassThru; Start-Sleep 40
+          foreach ($side in '', '-small') {
+            $p = Start-Process $app -ArgumentList "$pwd\testdata\media\test-60fps$side.mp4" -PassThru; Start-Sleep 45
             $h = (Get-Process SoftMotion | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
             [F]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
             foreach ($i in 1, 2, 3) { [System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep 12 }
             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $m.Save("$pwd\shots\play-$side.png")
+            [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $m.Save("$pwd\shots\play$side.png")
             Get-Process SoftMotion | Stop-Process -Force; Start-Sleep 2
           }
           Get-Content "$env:APPDATA\SoftMotion\files\worklog.txt" | Select-String 'played|started|copy'
