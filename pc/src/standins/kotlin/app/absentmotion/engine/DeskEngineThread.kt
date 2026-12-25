@@ -440,6 +440,13 @@ class EngineThread(private val background: Int, private val context: Context? = 
 
     fun holdVideo(): Job? { VideoProxies.paused = true; return null }
 
+    private fun decoding(): String? {
+        val (frames, sum, most, handSum) = app.absentmotion.pc.engine.DesktopNative.ffampWork().takeIf { it.size >= 4 && it[0] > 0 }?.toList() ?: return null
+        val sources = videos.filterValues { it is NativeVideoSource }.map { (uri, source) -> (proxies[uri]?.second ?: source) as NativeVideoSource }
+        return "decoded %.0f in %.1f/%.0f ms + %.1f ms to hand over, %s".format(java.util.Locale.ROOT, frames, sum / frames, most, handSum / frames,
+            sources.joinToString { "${it.info.width}x${it.info.height} ${it.info.fps.toInt()} fps ${if (it.hardware) "by the graphics card" else "by the processor"}" })
+    }
+
     fun trimMemory(all: Boolean = false) {
         if (!closed && !capturing) runCatching {
             executor.execute {
@@ -455,6 +462,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
 
     fun setPlaying(value: Boolean) {
         playing = value
+        if (value) app.absentmotion.editor.PlayTrace.decoding = ::decoding
         VideoProxies.playing = value
         if (!value) requestRender()
     }
@@ -637,7 +645,13 @@ class EngineThread(private val background: Int, private val context: Context? = 
                     settleFor = movedAt
                     mediaScope.launch { delay(SHARP_AFTER_MS + 5); requestRender() }
                 }
-                if (!syncVideo(mediaScene, v.timeMs, exact = false, preview = !sharp)) mediaScope.launch { delay(8); requestRender() }
+                val synced = syncVideo(mediaScene, v.timeMs, exact = false, preview = !sharp)
+                if (playing) {
+                    app.absentmotion.editor.PlayTrace.videos.add((System.nanoTime() - now) / 1e6)
+                    if (!synced) app.absentmotion.editor.PlayTrace.late++
+                    if (v.timeMs == lastMoment) app.absentmotion.editor.PlayTrace.again++
+                }
+                if (!synced) mediaScope.launch { delay(8); requestRender() }
                 val sceneChanged = shownScene?.node !== renderedScene
                 if (!unshown) unshownSince = 0L else if (unshownSince == 0L) unshownSince = System.nanoTime()
                 if (!sceneChanged && unshown && shownTarget != null && (playing && unseen || System.nanoTime() - unshownSince < UNSHOWN_HOLD_MS * 1_000_000L)) return@withAutoReleasePool
@@ -656,11 +670,13 @@ class EngineThread(private val background: Int, private val context: Context? = 
                 if (drawn) {
                     renderedScene = shownScene?.node
                     lastRenderMs = (System.nanoTime() - started) / 1e6
+                    if (playing) app.absentmotion.editor.PlayTrace.turn.add((System.nanoTime() - now) / 1e6)
                     target.setImmutable()
                     shownTarget = target
                     val shown = target.asComposeImageBitmap()
                     javax.swing.SwingUtilities.invokeLater {
                         frame = shown
+                        if (playing) app.absentmotion.editor.PlayTrace.seen++
                         shownPrevious?.close()
                         shownPrevious = shownCurrent
                         shownCurrent = target

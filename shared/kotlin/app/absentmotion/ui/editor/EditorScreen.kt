@@ -15,6 +15,8 @@ import app.absentmotion.ai.matteSeconds
 import app.absentmotion.ai.processFromMs
 import app.absentmotion.ai.smoothSource
 import app.absentmotion.ai.withSlowmo
+import app.absentmotion.editor.PlayTrace
+import app.absentmotion.editor.PlayheadPacer
 import app.absentmotion.editor.addSplitParts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.safeDrawing
@@ -457,31 +459,35 @@ private fun Playback(state: EditorState) {
             var audible = audio?.play(startMs.toDouble(), speed / 4.0) == true
             var startNanos = withFrameNanos { it }
             var shown = startFrame
+            var pacer = PlayheadPacer(startFrame)
+            var refreshed = startNanos
             while (state.playing) {
                 val now = withFrameNanos { it }
+                PlayTrace.refresh.add((now - refreshed) / 1e6)
+                refreshed = now
                 if (audible && audio?.interrupted == true) { state.playing = false; break }
                 if (state.settings.playbackSpeed != speed) {
                     speed = state.settings.playbackSpeed
-                    if (audible) audio?.changeSpeed(speed / 4.0) else { startFrame = state.frame; startNanos = now }
+                    if (audible) audio?.changeSpeed(speed / 4.0) else { startFrame = state.frame; startNanos = now; pacer = PlayheadPacer(startFrame) }
                 }
                 if (state.frame != shown) {
                     startFrame = state.frame
                     startMs = state.scene.frameStart(startFrame)
                     startNanos = now
+                    pacer = PlayheadPacer(startFrame)
                     audible = audio?.play(startMs.toDouble(), speed / 4.0) == true
                 }
                 val fps = state.scene.fps
-                val frame = if (audible) {
-                    val ms = audio?.positionMs() ?: startMs.toDouble()
-                    startFrame + ((ms - startMs).coerceAtLeast(0.0) * fps / 1000.0 + 0.25).toInt()
-                } else {
-                    startFrame + previewFrameOffset(now - startNanos, fps, speed)
-                }
+                val passed = if (audible) ((audio?.positionMs() ?: startMs.toDouble()) - startMs).coerceAtLeast(0.0) * fps / 1000.0
+                    else (now - startNanos) / 1e9 * fps * speed / 4.0
+                // Until the sound moves there is nothing to keep step with.
+                val frame = if (passed <= 0.0) startFrame else pacer.next(passed, fps * speed / 4.0, now)
                 if (frame > state.scene.lastFrame) {
                     if (state.settings.loopingPlay && state.scene.lastFrame > 0) {
                         startFrame = 0
                         startMs = state.scene.frameStart(0)
                         startNanos = now
+                        pacer = PlayheadPacer(0)
                         audible = audio?.play(startMs.toDouble(), speed / 4.0) == true
                         state.frame = 0
                     } else {

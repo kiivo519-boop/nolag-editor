@@ -73,6 +73,12 @@ constexpr int kPreviewSide = 0;
 #endif
 std::atomic<int> WantedSide{kPreviewSide};
 
+// What decoding costs, for the work log.
+std::mutex WorkLock;
+double WorkFrames = 0, WorkMs = 0, WorkMost = 0, WorkHand = 0;
+
+double Since(std::chrono::steady_clock::time_point then) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - then).count(); }
+
 int64_t Ahead() { return FewerFrames ? 1 : kAhead; }
 
 struct Buffers : std::enable_shared_from_this<Buffers> {
@@ -124,7 +130,7 @@ struct Lane {
     std::map<int64_t, sk_sp<SkImage>> pictures;
     std::shared_ptr<Buffers> buffers = std::make_shared<Buffers>();
     std::set<int64_t> failed;
-    int64_t want = -1, stride = 1, from = -1;
+    int64_t want = -1, stride = 1, jumped = 1, from = -1;
     bool quit = false;
     std::thread worker;
     int64_t at = -1, shownIndex = -1, owner = INT64_MIN;
@@ -208,14 +214,24 @@ struct Lane {
             hold.unlock();
             if (!decoded) {
                 const uint64_t fed = decoder->fed();
+                const auto began = std::chrono::steady_clock::now();
                 frame = decode(next);
+                const double ms = Since(began);
                 DesktopWorked(int64_t(decoder->fed() - fed) + 1);
+                std::lock_guard<std::mutex> count(WorkLock);
+                ++WorkFrames, WorkMs += ms, WorkMost = std::max(WorkMost, ms);
             }
             sk_sp<SkImage> picture;
+            const auto handed = std::chrono::steady_clock::now();
             try {
                 picture = frame && convert && Converted(frame) ? buffers->wrap(frame) : nullptr;
             } catch (...) {
                 picture = nullptr;
+            }
+            if (picture) {
+                const double ms = Since(handed);
+                std::lock_guard<std::mutex> count(WorkLock);
+                WorkHand += ms;
             }
             hold.lock();
             try {
@@ -251,8 +267,12 @@ struct Lane {
         {
             std::unique_lock<std::mutex> hold(lock);
             if (from < 0 || want < 0 || index < want || index - want > kMostStride) from = index;
-            if (want >= 0 && index > want && index - want <= kMostStride) stride = index - want;
-            else if (want >= 0 && index != want) stride = 1;
+            // One frame that the playhead jumped over is not a new pace: only the same jump twice is.
+            if (want >= 0 && index > want && index - want <= kMostStride) {
+                const int64_t jump = index - want;
+                if (jump < stride || jump == jumped) stride = jump;
+                jumped = jump;
+            } else if (want >= 0 && index != want) stride = jumped = 1;
             want = index;
             wake.notify_one();
             if (waitMs < 0) {
@@ -424,6 +444,17 @@ JNIEXPORT jint JNICALL JNI(ffampVideoFrame)(JNIEnv* e, jobject, jlong h, jlong v
 }
 JNIEXPORT jint JNICALL JNI(ffampVideoFrameLayer)(JNIEnv* e, jobject, jlong h, jlong v, jstring uri, jlong layer, jlong timeUs, jint waitMs) {
     return video(v)->show(h, DesktopString(e, uri), timeUs, waitMs, layer);
+}
+JNIEXPORT jdoubleArray JNICALL JNI(ffampWork)(JNIEnv* e, jobject) {
+    double values[4];
+    {
+        std::lock_guard<std::mutex> hold(WorkLock);
+        values[0] = WorkFrames, values[1] = WorkMs, values[2] = WorkMost, values[3] = WorkHand;
+        WorkFrames = WorkMs = WorkMost = WorkHand = 0;
+    }
+    auto result = e->NewDoubleArray(4);
+    if (result) e->SetDoubleArrayRegion(result, 0, 4, values);
+    return result;
 }
 JNIEXPORT void JNICALL JNI(ffampVideoClose)(JNIEnv*, jobject, jlong v) { delete video(v); }
 JNIEXPORT jint JNICALL JNI(ffampVideoRest)(JNIEnv*, jobject, jlong v) {
