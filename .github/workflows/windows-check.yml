@@ -126,8 +126,10 @@ jobs:
           $h = (Get-Process SoftMotion | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
           [K]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
           foreach ($i in 1, 2, 3, 4) { [System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep -Milliseconds 2600; [System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep -Milliseconds 900 }
-          Start-Sleep 3; Get-Process SoftMotion | Stop-Process -Force; Start-Sleep 2
-          Get-Content "$env:APPDATA\SoftMotion\files\worklog.txt" -Tail 14 | ForEach-Object { "LOG $_" }
+          # The place where it stopped gets prepared frames; then the whole clip plays through that place, twice.
+          foreach ($i in 1, 2) { Start-Sleep 12; [System.Windows.Forms.SendKeys]::SendWait('{HOME}'); Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep 16 }
+          Start-Sleep 1; Get-Process SoftMotion | Stop-Process -Force; Start-Sleep 2
+          Get-Content "$env:APPDATA\SoftMotion\files\worklog.txt" -Tail 16 | ForEach-Object { "LOG $_" }
       - name: Sign in with Google, as far as Google's own page
         timeout-minutes: 8
         run: |

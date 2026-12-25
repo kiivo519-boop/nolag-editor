@@ -312,10 +312,14 @@ internal fun standInsHelp(fps: Int, liveFps: Double?, drawMs: Double?): Boolean 
     return if (liveFps != null) liveFps < slow else drawMs != null && 1400.0 / drawMs.coerceAtLeast(0.1) < slow
 }
 
+/** Whether live frames alone play the project at its rate, as measured in the last play. */
+internal fun playsAlone(fps: Int, liveFps: Double): Boolean = liveFps >= fps * 0.95
+
 /** Counts the live frames that were drawn unseen under prepared ones, to have the videos running when those end. */
 internal class HiddenRenders {
     private var past = 0L
     private var since = -1L
+    val active: Boolean @Synchronized get() = since >= 0
     @Synchronized fun start(renders: Long) { if (since < 0) since = renders }
     @Synchronized fun stop(renders: Long) { if (since >= 0) { past += (renders - since).coerceAtLeast(0L); since = -1L } }
     @Synchronized fun count(renders: Long): Long = past + if (since < 0) 0L else (renders - since).coerceAtLeast(0L)
@@ -389,7 +393,7 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
     private fun show(frame: Int, image: ImageBitmap, version: Long) {
         synchronized(this) {
             if (closed || epoch.get() != version) return
-            if (recent.lastOrNull() != frame) { recent.addLast(frame); shows++ }
+            if (recent.lastOrNull() != frame) { recent.addLast(frame); shows++; PlayTrace.step(frame, true) }
             while (recent.size > 2) recent.removeFirst()
             shown = Shown(frame, image, System.nanoTime())
         }
@@ -560,13 +564,15 @@ object PreviewCache {
     var sparse by globalState { mutableStateOf(false) }
         private set
     private var livePace: Double? = null
+    /** The project whose last play needed no prepared frames. */
+    private var smooth: String? = null
     internal val hidden = HiddenRenders()
 
     /** How many frames a second were drawn live while nothing prepared was shown. */
-    fun notePace(fps: Int, liveFps: Double) {
-        if (!heavyOnly) return
+    fun notePace(project: String, fps: Int, liveFps: Double) {
         livePace = liveFps
-        sparse = standInsHelp(fps, liveFps, null)
+        smooth = project.takeIf { playsAlone(fps, liveFps) }
+        if (heavyOnly) sparse = standInsHelp(fps, liveFps, null)
     }
 
     /** The kept frame to show for [frame] while playing: itself, or one just before it until it is ready. */
@@ -585,9 +591,11 @@ object PreviewCache {
 
     /** Like [near], but not for a stretch shorter than half a second: changing to it and back costs more than it saves. */
     fun playable(frame: Int): Int? {
+        // A project that already plays at its own rate gains nothing, and every change costs a hitch at the place where the user stops most.
+        if (automatic && !heavyOnly && smooth != null && smooth == key?.projectId) return null
         val shown = near(frame) ?: return null
         val scene = key?.scene
-        if (!heavyOnly || scene == null) return shown
+        if (!automatic || scene == null) return shown
         val run = runAt(frame) ?: return null
         return shown.takeIf { run.last - run.first >= scene.fps / 2 || run.last >= scene.lastFrame }
     }
@@ -595,7 +603,7 @@ object PreviewCache {
     /** The prepared stretch is about to end and live frames follow it. */
     fun runsOut(frame: Int): Boolean {
         val scene = key?.scene ?: return false
-        if (!heavyOnly) return false
+        if (!automatic) return false
         val run = runAt(frame) ?: return true
         return run.last < scene.lastFrame && run.last - frame <= scene.fps * 2 / 3
     }

@@ -722,7 +722,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
                     app.absentmotion.editor.PlayTrace.videos.add((System.nanoTime() - now) / 1e6)
                     if (!synced) app.absentmotion.editor.PlayTrace.late++
                     if (v.timeMs == lastMoment) app.absentmotion.editor.PlayTrace.again++
-                    else mediaScene?.fps?.let { app.absentmotion.editor.PlayTrace.step(lastMoment, v.timeMs, it) }
+                    else app.absentmotion.editor.PlayTrace.step(v.timeMs)
                 }
                 if (!synced) mediaScope.launch { delay(8); requestRender() }
                 val sceneChanged = shownScene?.node !== renderedScene
