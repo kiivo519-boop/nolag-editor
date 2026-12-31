@@ -55,18 +55,21 @@ $layers
                 var longest = 0
                 var slowest = 0L
                 val frames = cuts * length * 60 / 1000
+                var shown = 0
                 for (k in 0 until frames) {
+                    if (System.nanoTime() - start > 30_000_000_000L) break
+                    shown++
                     val before = PlayTrace.late
                     val serial = view(k)
                     val asked = System.nanoTime()
                     val next = start + (k + 1) * 1_000_000_000L / 60
-                    while (System.nanoTime() < next || engine.rendered.value.serial < serial && System.nanoTime() - asked < 2_000_000_000L) Thread.sleep(0, 200_000)
+                    while (System.nanoTime() < next || engine.rendered.value.serial < serial && System.nanoTime() - asked < 250_000_000L) Thread.sleep(0, 200_000)
                     slowest = maxOf(slowest, System.nanoTime() - asked)
                     if (PlayTrace.late > before) { late++; still++ } else still = 0
                     longest = maxOf(longest, still)
                 }
                 val took = (System.nanoTime() - start) / 1e9
-                println("CUTS $name, a cut every $length ms: $frames frames in %.1f s, %d late, longest stand %d frames, slowest frame %.0f ms".format(took, late, longest, slowest / 1e6))
+                println("CUTS $name, a cut every $length ms: $shown of $frames frames in %.1f s, %d late, longest stand %d frames, slowest frame %.0f ms".format(took, late, longest, slowest / 1e6))
             } finally {
                 engine.close()
             }

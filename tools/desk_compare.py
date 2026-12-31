@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws the same projects with this version and with an older one and tells how the pictures and the times differ.
 
-desk_compare.py [COMMIT]   without a commit only Motion Blur is compared, with every moment drawn on its own and as now
+desk_compare.py [COMMIT | times:COMMIT]   times: leaves the pictures out; without a commit only Motion Blur is compared, with every moment drawn on its own and as now
 """
 import base64, io, os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -18,7 +18,7 @@ SHOW = int(os.environ.get("AM_SHOW", "4"))
 def gradle(tree, test, name, **env):
     folder = OUT / name
     folder.mkdir(parents=True, exist_ok=True)
-    done = subprocess.run(["xvfb-run", "-a", "./gradlew", "--no-daemon", "-q", "test", "-x", "nativeBuild", "--tests", f"app.absentmotion.pc.{test}", "--rerun"],
+    done = subprocess.run(["timeout", "900", "xvfb-run", "-a", "./gradlew", "--no-daemon", "-q", "test", "-x", "nativeBuild", "--tests", f"app.absentmotion.pc.{test}", "--rerun"],
                           cwd=tree / "pc", env={**os.environ, "AM_PICTURES": str(folder), **env}, capture_output=True, text=True)
     text = ""
     for f in (tree / "pc/build/test-results/test").glob(f"*{test}.xml"):
@@ -99,21 +99,24 @@ def compare(before, now, was, takes):
 def lines(text, starts):
     for line in text.splitlines():
         if line.startswith(starts):
-            print("   ", line[:260])
+            print("   ", line[:260], flush=True)
 
 
-each = times(gradle(ROOT, "PicturesTest", "each", AM_BLUR_SAMPLES="1", AM_PICTURES_ONLY="blur"))
-now = times(gradle(ROOT, "PicturesTest", "now"))
-compare("each", "now", each, {k: v for k, v in now.items() if k in each})
+pictures = not (len(sys.argv) > 1 and sys.argv[1].startswith("times:"))
+if pictures:
+    each = times(gradle(ROOT, "PicturesTest", "each", AM_BLUR_SAMPLES="1", AM_PICTURES_ONLY="blur"))
+    now = times(gradle(ROOT, "PicturesTest", "now"))
+    compare("each", "now", each, {k: v for k, v in now.items() if k in each})
 if len(sys.argv) > 1:
-    tree = old_tree(sys.argv[1])
-    before = times(gradle(tree, "PicturesTest", "before"))
-    compare("before", "now", before, now)
+    tree = old_tree(sys.argv[1].removeprefix("times:"))
+    if pictures:
+        before = times(gradle(tree, "PicturesTest", "before"))
+        compare("before", "now", before, now)
     timing = {"AM_TIMING": "1", "AM_TIMING_SECONDS": "4"}
     for name, where in (("before", tree), ("now", ROOT), ("before again", tree), ("now again", ROOT)):
-        print(f"\nCuts, {name}")
+        print(f"\nCuts, {name}", flush=True)
         lines(gradle(where, "CutsTimingTest", "timing", **timing), "CUTS")
     for fx in ("motionblur,autoshake,deepglow", "blur,glow,vignette,rgbsplit"):
         for name, where in (("before", tree), ("now", ROOT)):
-            print(f"\nExport with {fx}, {name}")
+            print(f"\nExport with {fx}, {name}", flush=True)
             lines(gradle(where, "ExportTimingTest", "timing", AM_TIMING_EFFECTS=fx, **timing), ("export path now", "whole export", "scene "))
