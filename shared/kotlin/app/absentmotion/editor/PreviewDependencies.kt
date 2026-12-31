@@ -64,7 +64,6 @@ private fun Scene.framesOf(layer: Layer): IntRange = lastFrame.coerceAtLeast(0).
 }
 
 private val PlainParts = setOf("transform", "property", "fillColor", "media", "speedMap") + SoundTags
-private const val PLAIN_VIDEOS = 2
 
 /** A picture, a video or a plain area as it is: nothing that would take the graphics more than a moment. */
 private val Layer.plain: Boolean
@@ -77,10 +76,11 @@ internal fun Scene.costlyFrames(): java.util.BitSet {
     val shown = visualLayers().filter { it.node["hidden"] != "true" }
     for (layer in shown) if (!layer.plain) framesOf(layer).let { out.set(it.first, it.last + 1) }
     val videos = shown.filter { it.plain && it.mediaFill?.video == true }.map { framesOf(it) }
-    for (run in videos) for (frame in listOf(run.first, run.last)) {
-        // Neighbours of a cut touch each other for three frames, which is not yet a collage.
-        val over = videos.filter { frame in it.first + 2..it.last - 2 }
-        if (over.size >= PLAIN_VIDEOS) over.forEach { other -> maxOf(run.first, other.first).let { from -> minOf(run.last, other.last).let { to -> if (from <= to) out.set(from, to + 1) } } }
+    // Two videos at once may be more than the phone reads in time. Neighbours of a cut touch each other for three frames, which is no such pair.
+    for ((k, one) in videos.withIndex()) for (other in videos.drop(k + 1)) {
+        val from = maxOf(one.first, other.first)
+        val to = minOf(one.last, other.last)
+        if (to - from > 4) out.set(from, to + 1)
     }
     return out
 }
