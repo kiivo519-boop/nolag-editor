@@ -92,6 +92,7 @@ jobs:
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
           CC: clang
           CXX: clang++
+          CXXFLAGS: -include algorithm
           CCACHE_MAXSIZE: 1500M
           FFAMP_DEPS: ${{ github.workspace }}/ffamp-libraries
         run: linux/build.sh 2>&1 | grep -v 'warning:' | tail -60 && ls -l pc/build/native*/*.so
@@ -127,6 +128,7 @@ jobs:
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
           CC: clang
           CXX: clang++
+          CXXFLAGS: -include algorithm
           FFAMP_DEPS: ${{ github.workspace }}/ffamp-libraries
         run: |
           python3 -m pip install -q --break-system-packages numpy pillow
