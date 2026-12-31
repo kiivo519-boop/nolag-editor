@@ -62,4 +62,12 @@ class CopyPartsTest {
         val end = LongArray(stamps.size - 24_000) { stamps[24_000 + it] - 400 * second }
         assertTrue(CopyParts.sameFrames(stamps, 400 * second, Long.MAX_VALUE, end))
     }
+
+    @Test fun aKeyPictureOfAnOpenGroupIsToldFromAWholeOne() {
+        fun packet(vararg kinds: Int) = java.nio.ByteBuffer.wrap(kinds.flatMap { listOf(0, 0, 0, 1, it, 7, 7).map(Int::toByte) }.toByteArray())
+        val avc = "video/avc"
+        assertTrue(packet(0x67, 0x68, 0x65).let { it.standsAlone(avc, it.capacity()) })
+        assertFalse(packet(0x67, 0x68, 0x06, 0x61).let { it.standsAlone(avc, it.capacity()) })
+        assertTrue("other formats go by the mark of the file", packet(0x02).let { it.standsAlone("video/hevc", it.capacity()) })
+    }
 }

@@ -12,6 +12,7 @@ import android.media.MediaFormat
 import android.net.Uri
 import android.util.Log
 import java.io.Closeable
+import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
 import app.absentmotion.library.openableUri
 import app.absentmotion.R
@@ -81,6 +82,9 @@ private const val DECODER_WAITS = 10
 private const val DECODER_WAIT_MS = 300L
 private const val BEHIND_BYTES = 32L shl 20
 private const val MOST_BEHIND = 8
+private const val OPEN_FRAMES = 40
+private const val OPEN_NS = 400_000_000L
+private const val WHOLE_BYTES = 4 shl 20
 
 internal fun framesBehind(width: Int, height: Int): Int =
     (BEHIND_BYTES / (width.toLong() * height * 3 / 2).coerceAtLeast(1)).toInt().coerceIn(2, MOST_BEHIND)
@@ -90,6 +94,19 @@ internal fun LongArray.keptFrom(wanted: Long, count: Int): Long =
 
 internal fun codecBusy(e: Throwable): Boolean = e is MediaCodec.CodecException &&
     (e.isTransient || e.errorCode == MediaCodec.CodecException.ERROR_INSUFFICIENT_RESOURCE || e.errorCode == MediaCodec.CodecException.ERROR_RECLAIMED)
+
+/**
+ * Whether this packet of H.264 begins with a picture that needs nothing before it. A key picture of an open group is not one:
+ * some phones' decoders show nothing from there until such a picture comes. For other formats the mark of the file is trusted.
+ */
+internal fun ByteBuffer.standsAlone(mime: String, size: Int): Boolean {
+    if (mime != MediaFormat.MIMETYPE_VIDEO_AVC) return true
+    for (i in 0 until size - 3) if (get(i) == 0.toByte() && get(i + 1) == 0.toByte() && get(i + 2) == 1.toByte()) when (get(i + 3).toInt() and 31) {
+        5 -> return true
+        1, 2 -> return false
+    }
+    return true
+}
 
 /** A file that holds only a part of a video, read with the times of the whole one. */
 private class LaterDemuxer(private val part: Demuxer, private val startUs: Long) : Demuxer by part {
@@ -131,11 +148,18 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
     var late = false
         private set
     private var shownFrom = Long.MIN_VALUE
+    private val mime: String
+    /** Reading began at a key picture of an open group, and the decoder has not shown yet that it can work from there. */
+    private var openStart = false
+    private var needsWhole = false
+    private var fedCount = 0
+    private var startedAt = 0L
 
     init {
         try {
             val track = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
             format = extractor.getTrackFormat(track)
+            mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
             readColor(format)
             extractor.selectTrack(track)
             timestamps = VideoSources.timestamps(context, uri).let { own -> if (startUs == 0L) own else LongArray(own.size) { own[it] + startUs } }
@@ -215,6 +239,7 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
                         inputEnded = true
                     } else {
                         fedPts = extractor.sampleTime
+                        if (fedCount++ == 0 && !needsWhole) openStart = !decoder.getInputBuffer(index)!!.standsAlone(mime, size)
                         decoder.queueInputBuffer(index, 0, size, fedPts, 0)
                         extractor.advance()
                     }
@@ -227,7 +252,15 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
                     readColor(decoder.outputFormat)
                     if (hdr) Log.i("AMVideo", "HDR video $uri decodes with transfer ${decoder.outputFormat.intOr(MediaFormat.KEY_COLOR_TRANSFER, 0)}")
                 }
-                if (index < 0) continue
+                if (index < 0) {
+                    if (openStart && fedCount >= OPEN_FRAMES && System.nanoTime() - startedAt > OPEN_NS) {
+                        needsWhole = true
+                        app.absentmotion.library.WorkLog.add("the video chip shows nothing from a key picture of an open group; reading begins at whole ones from now on")
+                        reposition(decoder, wanted)
+                    }
+                    continue
+                }
+                openStart = false
                 flushable = true
                 outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                 if (info.size > 0) decodedTo = maxOf(decodedTo, info.presentationTimeUs)
@@ -294,11 +327,26 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
         }
         drainImages()
         extractor.seekTo(wanted, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        if (needsWhole) backToWhole()
+        openStart = false
+        fedCount = 0
+        startedAt = System.nanoTime()
         inputEnded = false; outputEnded = false; queued = false; positioned = true; skipped = false
         decodedTo = extractor.sampleTime - 1
         fedPts = Long.MIN_VALUE
         shownFrom = wanted
         seeks++
+    }
+
+    private fun backToWhole() {
+        val buffer = ByteBuffer.allocateDirect(maxOf(format.intOr(MediaFormat.KEY_MAX_INPUT_SIZE, 0), WHOLE_BYTES))
+        while (true) {
+            val at = extractor.sampleTime
+            val size = runCatching { extractor.readSampleData(buffer, 0) }.getOrDefault(-1)
+            if (at <= 0 || size < 0 || buffer.standsAlone(mime, size)) return
+            extractor.seekTo(at - 1, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            if (extractor.sampleTime !in 0 until at) { extractor.seekTo(at, MediaExtractor.SEEK_TO_PREVIOUS_SYNC); return }
+        }
     }
 
     private fun show(decoder: MediaCodec, index: Int, pts: Long, wanted: Long, exact: Boolean): DecodedFrame? {
