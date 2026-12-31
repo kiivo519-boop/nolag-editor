@@ -11,11 +11,11 @@ from perf_bench import PKG, adb
 LENGTH = 150
 
 
-def video(path, seconds, size="1920x1080", gop=300):
+def video(path, seconds, size="1920x1080", gop=300, more=()):
     if not path.exists():
         # Few key frames, as in recordings of a screen or a game.
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=%s:rate=60" % size, "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000",
-                        "-t", str(seconds), "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-g", str(gop), "-keyint_min", str(gop), "-sc_threshold", "0",
+                        "-t", str(seconds), "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-g", str(gop), "-keyint_min", str(gop), "-sc_threshold", "0", *more,
                         "-c:a", "aac", "-shortest", str(path)], check=True)
     return path
 
@@ -64,7 +64,9 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     long = video(work / "long.mp4", LENGTH)
     other = video(work / "other.mp4", 40, "1280x720")
-    for file in (long, other):
+    # A key picture that needs the ones before it, as some cameras and editors write them.
+    opened = video(work / "open.mp4", 40, "1280x720", 120, ("-x264-params", "open-gop=1:bframes=3"))
+    for file in (long, other, opened):
         put(file, file.name)
     seeks = ", ".join("at %d, wait 1500, play 2500, wait 800" % at for at in (63000, 98000, 31000, 121000))
     fresh = lambda: adb("shell", "run-as", PKG, "rm", "-rf", "cache/proxies")
@@ -72,6 +74,8 @@ def main():
     print("%s: a 30-second project is opened first and its videos ask for copies, then the long one" % label, flush=True)
     run(work, "first", scene("first", 40, {"other.mp4": 40}), "wait 2500", 60)
     run(work, "plain", scene("plain", LENGTH, {"long.mp4": LENGTH}), "wait 1000, play 2500, " + seeks + ", wait 20000, " + seeks + ", copies 240000, " + seeks, 420)
+    print("%s: key pictures of open groups" % label, flush=True)
+    run(work, "opened", scene("opened", 40, {"open.mp4": 40}), "at 13000, wait 1500, play 2000, wait 500, at 27000, wait 1500, play 2000", 60)
     print("%s: an effect on all of it, a seek and a sound" % label, flush=True)
     run(work, "effect", scene("effect", 40, {"other.mp4": 40}, ["deepglow"]), "copies 120000, at 5000, wait 15000, at 6000, wait 4000, at 20000, wait 5000, sound, wait 5000, sound, wait 5000, at 5000, wait 1000, play 2000", 240)
     print("%s: the app is hidden and shown again, then killed and the project opened again" % label, flush=True)
