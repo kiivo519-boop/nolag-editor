@@ -437,6 +437,12 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         return withElement(ref, element.withKeyframeToggled(t, snap))
     }
 
+    fun withoutKeyframes(ref: PropRef): Layer {
+        if (ref == PathRef) return if (shapeKeys.isEmpty()) this else withContours(contours ?: return this)
+        val element = element(ref)?.takeIf { it.isKeyframed } ?: return this
+        return withElement(ref, element.withoutKeyframes(t))
+    }
+
     fun easing(ref: PropRef): Easing? {
         val keys = keyframes(ref)
         val index = keys.stretchAt(snap)
