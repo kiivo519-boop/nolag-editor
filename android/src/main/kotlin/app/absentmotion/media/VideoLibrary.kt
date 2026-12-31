@@ -534,6 +534,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             if (full && this.source == uri) return null
             if (request.playing) { letGo(sharp); sharp = null }
             if (!full && this.source != wanted) { if (exact) decoder?.close() else letGo(decoder); decoder = null; publishedPts = null; publishedMix = null; publishedMosh = null; publishedSharp = false }
+            val began = System.nanoTime()
             val source = if (full) sharp ?: VideoDecoder(context, uri).also { sharp = it } else decoder ?: open(wanted, part).also { decoder = it }
             fun ready(late: Boolean = false) {
                 if (exact) return
@@ -551,7 +552,8 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             val pts = source.wantedPts(time)
             if (publishedPts == pts && (publishedSharp || !full)) { ready(); return source }
             val seeks = source.seeks
-            val image = source.frame(time, exact || !request.playing, if (exact || !request.playing) 0L else LATE_NS, ::obsolete) ?: (if (exact) source.frame(time, true, obsolete = ::obsolete) else null) ?: run {
+            val image = source.frame(time, exact || !request.playing, if (exact || !request.playing) 0L else LATE_NS, ::obsolete)
+                .also { if (!exact && request.playing) app.absentmotion.editor.PlayTrace.read((System.nanoTime() - began) / 1e6) } ?: (if (exact) source.frame(time, true, obsolete = ::obsolete) else null) ?: run {
                 if (full) return null
                 if (!exact && !obsolete()) {
                     retryAt = System.nanoTime() + RETRY_NS
