@@ -37,6 +37,10 @@
 #include "src/core/SkDevice.h"
 #include "src/core/SkSpecialImage.h"
 #include "include/pathops/SkPathOps.h"
+#include "include/gpu/ganesh/GrRecordingContext.h"
+#if defined(SK_GRAPHITE)
+#include "include/gpu/graphite/Recorder.h"
+#endif
 #include "depth.h"
 #include "drawing.h"
 #include "particles.h"
