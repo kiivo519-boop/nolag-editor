@@ -83,6 +83,9 @@ private const val DECODER_WAIT_MS = 300L
 private const val BEHIND_BYTES = 32L shl 20
 private const val MOST_BEHIND = 8
 private const val OPEN_FRAMES = 40
+
+/** Found out once, true for the chip and so for every later video. */
+@Volatile private var needsWhole = false
 private const val OPEN_NS = 400_000_000L
 private const val WHOLE_BYTES = 4 shl 20
 
@@ -151,7 +154,6 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
     private val mime: String
     /** Reading began at a key picture of an open group, and the decoder has not shown yet that it can work from there. */
     private var openStart = false
-    private var needsWhole = false
     private var fedCount = 0
     private var startedAt = 0L
 
@@ -253,7 +255,7 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
                     if (hdr) Log.i("AMVideo", "HDR video $uri decodes with transfer ${decoder.outputFormat.intOr(MediaFormat.KEY_COLOR_TRANSFER, 0)}")
                 }
                 if (index < 0) {
-                    if (openStart && fedCount >= OPEN_FRAMES && System.nanoTime() - startedAt > OPEN_NS) {
+                    if (openStart && System.nanoTime() - startedAt > (if (fedCount >= OPEN_FRAMES) OPEN_NS else OPEN_NS * 4)) {
                         needsWhole = true
                         app.absentmotion.library.WorkLog.add("the video chip shows nothing from a key picture of an open group; reading begins at whole ones from now on")
                         reposition(decoder, wanted)
