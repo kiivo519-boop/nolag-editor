@@ -137,6 +137,13 @@ internal class AiNet private constructor(private val handle: Long, private val g
             return AiNet(handle, null)
         }
 
+        fun openFiles(param: java.io.File, bin: java.io.File): AiNet {
+            check(AiNative.loaded) { AppText.get(R.string.ai_runtime_unavailable) }
+            val handle = AiNative.nativeOpenStrict(param.path, bin.path)
+            check(handle != 0L) { AppText.get(R.string.ai_model_failed) }
+            return AiNet(handle, null)
+        }
+
         fun open(context: Context, model: AiModel, blend: AiModel? = null, weight: Float = 1f, gpu: Boolean = AiDevice.gpuProven(context, model),
                  paramName: String? = model.param, binName: String = model.bin): AiNet {
             check(AiNative.loaded) { AppText.get(R.string.ai_runtime_unavailable) }

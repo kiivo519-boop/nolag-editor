@@ -74,7 +74,7 @@ internal suspend fun EditorState.applyBeatLink(
     sensitivity: Float = 0.5f,
 ): Int {
     val source = scene.layer(sourceId)?.takeIf { it.soundUri != null } ?: return 0
-    val analysis = runCatching { analyzeLayerBeats(context, scene, source) }.getOrNull() ?: return 0
+    val analysis = runCatching { analyzeLayerBeats(context, scene, source, bands = true) }.getOrNull() ?: return 0
     val hits = analysis.pick(band, mode, sensitivity)
     return applyBeatLinkHits(sourceId, targetId, hits, band, mode, sensitivity, property, strength, markers)
 }

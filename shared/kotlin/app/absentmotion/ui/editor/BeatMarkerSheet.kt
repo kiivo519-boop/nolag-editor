@@ -32,6 +32,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +67,7 @@ import app.absentmotion.audio.soundUri
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.analyzeLayerBeats
 import app.absentmotion.editor.applyBeatMarkers
+import app.absentmotion.editor.beatFrame
 import app.absentmotion.editor.clearClipBookmarks
 import app.absentmotion.editor.isClipBeat
 import app.absentmotion.model.Layer
@@ -422,6 +424,7 @@ private fun BeatIntensitySlider(
 @Composable
 private fun BeatScrollingTimeline(
     analysis: BeatAnalysis?,
+    progress: Float,
     beats: List<Double>,
     cursorMs: Double,
     clipLengthMs: Double,
@@ -540,7 +543,7 @@ private fun BeatScrollingTimeline(
         }
         when {
             error != null -> Text(error, color = Am.OnDarkDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            analysis == null -> Text(stringResource(R.string.beat_reading), color = Am.OnDarkDim, fontSize = 13.sp, maxLines = 1)
+            analysis == null -> Text(stringResource(R.string.beat_reading) + if (progress > 0f) " ${(progress * 100).toInt()}%" else "", color = Am.OnDarkDim, fontSize = 13.sp, maxLines = 1)
         }
     }
 }
@@ -567,13 +570,15 @@ internal fun BeatMarkerSheet(state: EditorState, layer: Layer, onClose: () -> Un
         mutableDoubleStateOf((state.timeMs - layer.startTime).toDouble().coerceIn(0.0, clipLengthMs))
     }
     var analysis by remember(layer.id) { mutableStateOf<BeatAnalysis?>(null) }
+    var progress by remember(layer.id) { mutableFloatStateOf(0f) }
     var error by remember(layer.id) { mutableStateOf<String?>(null) }
     val noSoundText = stringResource(R.string.menu_beats_not_found)
     val audioKey = remember(layer.node) { beatAudioKey(layer) }
     LaunchedEffect(audioKey) {
         analysis = null
+        progress = 0f
         error = null
-        val result = runCatching { analyzeLayerBeats(context, state.scene, layer) }
+        val result = runCatching { analyzeLayerBeats(context, state.scene, layer) { progress = it } }
         (result.exceptionOrNull() as? CancellationException)?.let { throw it }
         analysis = result.getOrNull()
         if (result.isFailure) error = noSoundText
@@ -601,8 +606,8 @@ internal fun BeatMarkerSheet(state: EditorState, layer: Layer, onClose: () -> Un
     val autoBeats = remember(levelSets, autoGenerate, intensity) {
         if (!autoGenerate) emptyList() else levelSets?.getOrNull(intensity.coerceIn(0, BeatIntensitySteps - 1)).orEmpty()
     }
-    val beats = remember(autoBeats, deletedAuto, manualBeats) {
-        mergeBeatTimes(autoBeats, deletedAuto, manualBeats)
+    val beats = remember(autoBeats, deletedAuto, manualBeats, clipLengthMs) {
+        mergeBeatTimes(autoBeats, deletedAuto, manualBeats).filter { state.scene.beatFrame(layer, it) != null }
     }
     val focusedBeat = remember(beats, cursorMs) {
         beats.minByOrNull { abs(it - cursorMs) }?.takeIf { abs(it - cursorMs) <= BeatHitMatchMs }
@@ -735,6 +740,7 @@ internal fun BeatMarkerSheet(state: EditorState, layer: Layer, onClose: () -> Un
                 Spacer(Modifier.height(14.dp))
                 BeatScrollingTimeline(
                     analysis = analysis,
+                    progress = progress,
                     beats = beats,
                     cursorMs = cursorMs,
                     clipLengthMs = clipLengthMs,

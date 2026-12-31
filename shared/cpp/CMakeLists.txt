@@ -37,7 +37,7 @@ add_library(absent_bg OBJECT absent_bg/absent_bg.cpp absent_bg_jni.cpp)
 set_target_properties(absent_bg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(absent_bg PRIVATE -O3 -fvisibility=hidden)
 
-add_library(motion_tracker OBJECT tracker/tracker.cpp tracker_jni.cpp)
+add_library(motion_tracker OBJECT tracker/tracker.cpp tracker/net.cpp tracker_jni.cpp)
 set_target_properties(motion_tracker PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(motion_tracker PRIVATE -O3 -fvisibility=hidden)
 

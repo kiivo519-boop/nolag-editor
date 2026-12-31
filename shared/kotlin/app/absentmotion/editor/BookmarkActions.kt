@@ -1,6 +1,8 @@
 package app.absentmotion.editor
 
 import app.absentmotion.R
+import app.absentmotion.ai.BeatModel
+import app.absentmotion.audio.AttackMeter
 import app.absentmotion.audio.BeatAnalysis
 import app.absentmotion.audio.BeatBand
 import app.absentmotion.audio.BeatHit
@@ -13,7 +15,9 @@ import app.absentmotion.export.FloatMix
 import app.absentmotion.i18n.AppText
 import app.absentmotion.model.Layer
 import app.absentmotion.model.Scene
+import app.absentmotion.model.XmlNode
 import app.absentmotion.platform.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,55 +43,95 @@ internal fun hasBookmarkNear(sorted: List<Int>, time: Int, tolerance: Double): B
 
 internal fun Scene.isClipBeat(layer: Layer, t: Int): Boolean = frameAt(t) in frameAt(layer.startTime)..frameAt(layer.endTime)
 
-internal suspend fun analyzeLayerBeats(context: Context, scene: Scene, layer: Layer): BeatAnalysis {
+private const val READING_SHARE = 0.25f
+
+private class HeardBeats(val layer: XmlNode, val bands: Boolean, val beats: BeatAnalysis)
+
+@Volatile private var lastHeard: HeardBeats? = null
+
+internal suspend fun analyzeLayerBeats(context: Context, scene: Scene, layer: Layer, bands: Boolean = false, progress: (Float) -> Unit = {}): BeatAnalysis {
     if (layer.soundUri == null) error(AppText.get(R.string.edit_beats_select_layer))
     val lengthMs = layer.endTime - layer.startTime
     if (lengthMs <= 0) error(AppText.get(R.string.edit_beats_no_sound))
-    val alone = Scene(
-        scene.node.copy(
-            children = scene.node.children.filter { it.name !in Scene.LAYER_TAGS } +
-                layer.node.with("hidden", null).let { node ->
-                    node.copy(children = node.children.filterNot { it.name == "gain" })
-                },
-        ),
-    )
-    val rate = Beats.ANALYSIS_RATE
-    val mix = withContext(Dispatchers.IO) { OfflineMix.of(context, alone, Resampler.HIGH, rate = rate) }
-        ?: error(AppText.get(R.string.edit_beats_no_sound))
-    val stream = Beats.Stream(rate)
-    val floatMix = mix as? FloatMix
-    try {
-        withContext(Dispatchers.IO) {
-            val stepMs = 1000
-            var cursor = layer.startTime
-            val end = layer.endTime
-            var mono = FloatArray(rate + 256)
-            while (cursor < end) {
-                coroutineContext.ensureActive()
-                val next = min(end, cursor + stepMs)
-                val startUs = cursor * 1000L
-                val endUs = next * 1000L
-                if (floatMix != null) {
-                    val stereo = floatMix.floats(startUs, endUs)
-                    val frames = stereo.size / 2
-                    if (frames > mono.size) mono = FloatArray(frames)
-                    for (i in 0 until frames) mono[i] = 0.5f * (stereo[2 * i] + stereo[2 * i + 1])
-                    if (frames > 0) stream.add(mono, frames)
-                } else {
-                    val stereo = mix(startUs, endUs)
-                    val frames = stereo.size / 2
-                    if (frames > mono.size) mono = FloatArray(frames)
-                    for (i in 0 until frames) mono[i] = (stereo[2 * i] + stereo[2 * i + 1]) / 65536f
-                    if (frames > 0) stream.add(mono, frames)
+    val own = layer.node.with("hidden", null).let { node -> node.copy(children = node.children.filterNot { it.name == "gain" }) }
+    lastHeard?.takeIf { it.bands == bands && it.layer == own }?.let { return it.beats }
+    val alone = Scene(scene.node.copy(children = scene.node.children.filter { it.name !in Scene.LAYER_TAGS } + own))
+    var told = 0f
+    fun tell(share: Float) {
+        if (share <= told) return
+        told = share
+        progress(share)
+    }
+    suspend fun listen(rate: Int, quality: Int, hear: suspend (FloatArray, Int) -> Unit) {
+        val mix = withContext(Dispatchers.IO) { OfflineMix.of(context, alone, quality, rate = rate) }
+            ?: error(AppText.get(R.string.edit_beats_no_sound))
+        val floatMix = mix as? FloatMix
+        try {
+            withContext(Dispatchers.IO) {
+                val stepMs = 1000
+                var cursor = layer.startTime
+                val end = layer.endTime
+                var mono = FloatArray(rate + 256)
+                while (cursor < end) {
+                    coroutineContext.ensureActive()
+                    val next = min(end, cursor + stepMs)
+                    val startUs = cursor * 1000L
+                    val endUs = next * 1000L
+                    if (floatMix != null) {
+                        val stereo = floatMix.floats(startUs, endUs)
+                        val frames = stereo.size / 2
+                        if (frames > mono.size) mono = FloatArray(frames)
+                        for (i in 0 until frames) mono[i] = 0.5f * (stereo[2 * i] + stereo[2 * i + 1])
+                        if (frames > 0) hear(mono, frames)
+                    } else {
+                        val stereo = mix(startUs, endUs)
+                        val frames = stereo.size / 2
+                        if (frames > mono.size) mono = FloatArray(frames)
+                        for (i in 0 until frames) mono[i] = (stereo[2 * i] + stereo[2 * i + 1]) / 65536f
+                        if (frames > 0) hear(mono, frames)
+                    }
+                    cursor = next
+                    tell((cursor - layer.startTime) * READING_SHARE / lengthMs)
                 }
-                cursor = next
+            }
+        } finally {
+            (mix as? Closeable)?.close()
+        }
+    }
+    val found = withContext(Dispatchers.IO) {
+        BeatModel.open(context)?.use { model ->
+            val stream = Beats.Stream(BeatModel.RATE, bands)
+            val meter = AttackMeter(BeatModel.RATE)
+            try {
+                listen(BeatModel.RATE, Resampler.ULTRA) { pcm, count ->
+                    stream.add(pcm, count)
+                    meter.add(pcm, count)
+                    model.add(pcm, count)
+                }
+                withContext(Dispatchers.Default) {
+                    val attacks = meter.attacks()
+                    val grid = model.find(attacks, lengthMs / 1000.0) { tell(READING_SHARE + it * (1 - READING_SHARE)) }
+                    stream.analyze(grid, attacks::singles)
+                }
+            } catch (e: IllegalStateException) {
+                if (e is CancellationException) throw e
+                null
+            } catch (_: OutOfMemoryError) {
+                null
             }
         }
-    } finally {
-        (mix as? Closeable)?.close()
     }
-    return withContext(Dispatchers.Default) { stream.analyze() }
+    val beats = if (found != null && (bands || found.bpm > 0)) found else {
+        val stream = Beats.Stream(Beats.ANALYSIS_RATE)
+        listen(Beats.ANALYSIS_RATE, Resampler.HIGH, stream::add)
+        withContext(Dispatchers.Default) { stream.analyze().takeIf { found == null || it.even } } ?: found!!
+    }
+    lastHeard = HeardBeats(own, bands, beats)
+    return beats
 }
+
+internal fun Scene.beatFrame(layer: Layer, atMs: Double): Int? =
+    ((layer.startTime + atMs) * fps / 1000.0).roundToInt().takeIf { it in frameAt(layer.startTime)..frameAt(layer.endTime) }
 
 internal fun EditorState.applyBeatMarkers(
     layer: Layer,
@@ -95,11 +139,7 @@ internal fun EditorState.applyBeatMarkers(
     replaceInClip: Boolean = true,
 ): Int {
     val fps = scene.fps
-    val first = scene.frameAt(layer.startTime)
-    val last = scene.frameAt(layer.endTime)
-    val frames = hits.map { ((layer.startTime + it.atMs) * fps / 1000.0).roundToInt() }
-        .filter { it in first..last }
-        .distinct()
+    val frames = hits.mapNotNull { scene.beatFrame(layer, it.atMs) }.distinct()
     var added = 0
     edit { s ->
         val base = if (replaceInClip) {
@@ -137,7 +177,7 @@ suspend fun EditorState.markBeatsNote(context: Context): String = try {
         if (it == 0) context.getString(R.string.menu_no_new_beats)
         else context.resources.getQuantityString(R.plurals.menu_beats_marked, it, it.toString())
     }
-} catch (e: kotlinx.coroutines.CancellationException) {
+} catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
     app.absentmotion.i18n.failureText(context.getString(R.string.menu_beats_not_found), e)
@@ -151,7 +191,7 @@ suspend fun EditorState.markBeats(
 ): Int {
     val layer = selectedId?.let(scene::layer)?.takeIf { it.soundUri != null } ?: error(AppText.get(R.string.edit_beats_select_layer))
     val path = groupPath
-    val analysis = analyzeLayerBeats(context, scene, layer)
+    val analysis = analyzeLayerBeats(context, scene, layer, bands = true)
     val hits = analysis.pick(band, mode, sensitivity)
     if (groupPath != path) return 0
     return applyBeatMarkers(layer, hits, replaceInClip = false)
@@ -170,8 +210,8 @@ fun EditorState.markBeatsFor(context: Context, effect: String) {
     val layer = scene.musicToMark(effect) ?: return
     beatMarking.launch {
         val hits = try {
-            analyzeLayerBeats(context, scene, layer).takeIf { it.rhythmic }?.pick().orEmpty()
-        } catch (e: kotlinx.coroutines.CancellationException) {
+            analyzeLayerBeats(context, scene, layer, bands = true).takeIf { it.rhythmic }?.pick().orEmpty()
+        } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             return@launch
