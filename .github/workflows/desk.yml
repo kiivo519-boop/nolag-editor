@@ -10,6 +10,9 @@ on:
       before:
         description: A commit whose pictures and export times are compared with this one, blur for Motion Blur alone, none if left empty
         default: ''
+      code:
+        description: Another commit whose own tests are run instead of this one's
+        default: ''
       gpu:
         description: Draw as on a graphics card (a software one)
         type: boolean
@@ -29,6 +32,7 @@ jobs:
         with:
           submodules: recursive
           fetch-depth: 0
+          ref: ${{ inputs.code || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
