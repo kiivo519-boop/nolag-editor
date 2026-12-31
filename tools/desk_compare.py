@@ -24,7 +24,11 @@ def gradle(tree, test, name, **env):
     for f in (tree / "pc/build/test-results/test").glob(f"*{test}.xml"):
         text += f.read_text(errors="replace")
     if done.returncode:
-        print(name, test, "failed\n", (done.stdout + done.stderr)[-3000:], flush=True)
+        print(name, test, "failed\n", "\n".join(l for l in (done.stdout + done.stderr).splitlines() if not l.lstrip().startswith("at "))[:2500], flush=True)
+        for crash in (tree / "pc").glob("hs_err_pid*.log"):
+            said = crash.read_text(errors="replace")
+            print(said[:1200], said[said.find("Native frames"):][:3500], sep="\n...\n", flush=True)
+            crash.unlink()
     return text
 
 

@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 150
     steps:
       - run: echo "${{ inputs.gpu && 'AM_VULKAN_CPU=1' || 'AM_SOFTWARE_RENDER=1' }}" >> "$GITHUB_ENV"
+      - run: printf 'AM_FFMPEG=/usr/bin/ffmpeg\nAM_FFPROBE=/usr/bin/ffprobe\n' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           submodules: recursive
