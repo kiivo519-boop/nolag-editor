@@ -141,6 +141,19 @@ jobs:
           if ($LASTEXITCODE) { "MCP FAILED $LASTEXITCODE" }
           Get-Process SoftMotion -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
           exit 0
+      - name: The AI apps' own programs find it
+        timeout-minutes: 8
+        shell: cmd
+        run: |
+          call npm install -g --silent @anthropic-ai/claude-code @openai/codex
+          powershell -Command "$f=\"$env:APPDATA\SoftMotion\prefs\settings.properties\"; (Get-Content $f) -replace 'mcpEnabled=false','mcpEnabled=true' | Set-Content $f -Encoding ascii"
+          call claude mcp add --scope user --transport stdio soft-motion -- "%LOCALAPPDATA%\Programs\SoftMotion\SoftMotion.exe" --mcp
+          call claude mcp list
+          call claude mcp get soft-motion
+          call codex mcp add soft-motion -- "%LOCALAPPDATA%\Programs\SoftMotion\SoftMotion.exe" --mcp
+          call codex mcp list
+          type "%USERPROFILE%\.codex\config.toml"
+          exit /b 0
       - name: Sign in with Google, as far as Google's own page
         timeout-minutes: 8
         run: |
