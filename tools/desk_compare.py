@@ -98,6 +98,7 @@ def compare(before, now, was, takes):
 
 def lines(text, starts):
     for line in text.splitlines():
+        line = line.split("<![CDATA[")[-1]
         if line.startswith(starts):
             print("   ", line[:260], flush=True)
 
