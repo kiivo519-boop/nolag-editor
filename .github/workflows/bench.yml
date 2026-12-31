@@ -170,7 +170,7 @@ jobs:
             # The two builds side by side, each on an emulator of its own.
             name=$([ ${{ matrix.what }} = speed ] && echo before || echo after)
             adb install -g out/$name.apk
-            python3 tools/seek_bench.py work $name | tee -a results.txt
+            python3 tools/seek_bench.py work $name ${{ inputs.stack }} | tee -a results.txt
             exit 0
           fi
           [ ${{ matrix.what }} = speed ] && for name in before after; do

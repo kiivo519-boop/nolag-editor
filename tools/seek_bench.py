@@ -43,7 +43,7 @@ def run(work, name, xml, steps, limit, hide=False, stop="steps done", keep_log=F
     log = ""
     while time.time() < until and stop not in log and "FATAL EXCEPTION" not in log:
         time.sleep(3)
-        log = adb("logcat", "-d", "-s", "AMBench", "AMProxy", "AndroidRuntime")
+        log = adb("logcat", "-d", "-s", "AMBench", "AMProxy", "AMVideo", "AMEngine", "AndroidRuntime")
         if hide and "step hide" in log:
             hide = False
             adb("shell", "input", "keyevent", "HOME")
@@ -52,7 +52,7 @@ def run(work, name, xml, steps, limit, hide=False, stop="steps done", keep_log=F
             time.sleep(3)
             adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity")
     for line in log.splitlines():
-        if ": " in line and ("AMBench" in line or "AMProxy" in line or "AndroidRuntime" in line):
+        if ": " in line and any(tag in line for tag in ("AMBench", "AMProxy", "AMVideo", "AMEngine", "AndroidRuntime")) and "\tat " not in line:
             print("    " + line[6:18] + " " + line.split(": ", 1)[-1][:220], flush=True)
     for line in adb("shell", "run-as", PKG, "cat", "files/worklog.txt").splitlines():
         if any(word in line for word in ("played", "prepar", "found again", "copy", "copies", "closed at")):
@@ -62,20 +62,27 @@ def run(work, name, xml, steps, limit, hide=False, stop="steps done", keep_log=F
 def main():
     work, label = Path(sys.argv[1]), sys.argv[2]
     work.mkdir(parents=True, exist_ok=True)
+    which = sys.argv[3] if len(sys.argv) > 3 else "user"
     long = video(work / "long.mp4", LENGTH)
+    # Small enough for a machine without a video chip, so that what is measured is the app and not the decoder.
+    small = video(work / "small.mp4", LENGTH, "640x360")
     other = video(work / "other.mp4", 40, "1280x720")
     # A key picture that needs the ones before it, as some cameras and editors write them.
-    opened = video(work / "open.mp4", 40, "1280x720", 120, ("-x264-params", "open-gop=1:bframes=3"))
-    for file in (long, other, opened):
+    opened = video(work / "open.mp4", 40, "640x360", 120, ("-x264-params", "open-gop=1:bframes=3"))
+    for file in (long, small, other, opened):
         put(file, file.name)
     seeks = ", ".join("at %d, wait 1500, play 2500, wait 800" % at for at in (63000, 98000, 31000, 121000))
     fresh = lambda: adb("shell", "run-as", PKG, "rm", "-rf", "cache/proxies")
-    fresh()
-    print("%s: a 30-second project is opened first and its videos ask for copies, then the long one" % label, flush=True)
-    run(work, "first", scene("first", 40, {"other.mp4": 40}), "wait 2500", 60)
-    run(work, "plain", scene("plain", LENGTH, {"long.mp4": LENGTH}), "wait 1000, play 2500, " + seeks + ", wait 20000, " + seeks + ", copies 240000, " + seeks, 420)
-    print("%s: key pictures of open groups" % label, flush=True)
-    run(work, "opened", scene("opened", 40, {"open.mp4": 40}), "at 13000, wait 1500, play 2000, wait 500, at 27000, wait 1500, play 2000", 60)
+    if which != "keep":
+        for name in ("small", "long"):
+            fresh()
+            print("%s: another project is opened first and its videos ask for copies, then the %s one" % (label, name), flush=True)
+            run(work, "first", scene("first", 40, {"other.mp4": 40}), "wait 2500", 60)
+            run(work, "plain", scene("plain", LENGTH, {name + ".mp4": LENGTH}), "wait 1000, play 2500, " + seeks + ", copies 100000, " + seeks, 220)
+        print("%s: key pictures of open groups" % label, flush=True)
+        run(work, "opened", scene("opened", 40, {"open.mp4": 40}), "at 13000, wait 1500, play 2000, wait 500, at 27000, wait 1500, play 2000", 60)
+    if which == "live":
+        return
     print("%s: an effect on all of it, a seek and a sound" % label, flush=True)
     run(work, "effect", scene("effect", 40, {"other.mp4": 40}, ["deepglow"]), "copies 120000, at 5000, wait 15000, at 6000, wait 4000, at 20000, wait 5000, sound, wait 5000, sound, wait 5000, at 5000, wait 1000, play 2000", 240)
     print("%s: the app is hidden and shown again, then killed and the project opened again" % label, flush=True)

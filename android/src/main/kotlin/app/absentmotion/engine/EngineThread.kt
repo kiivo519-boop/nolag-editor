@@ -837,6 +837,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                         gpuCheck?.survived()
                     }
                     lastRenderMs = (System.nanoTime() - started) / 1e6
+                    if (lastRenderMs > SLOW_RENDER_MS) Log.i("AMEngine", "the preview at ${v.timeMs} ms took ${lastRenderMs.toInt()} ms to draw")
                     if (RenderStats.recording) RenderStats.add(lastRenderMs, v.timeMs)
                     renders++
                     watchMemory()
@@ -1188,6 +1189,7 @@ private val instances = java.util.concurrent.atomic.AtomicLong()
 
 private const val GPU_RETRY_MS = 1000L
 private const val BEHIND_MS = 100
+private const val SLOW_RENDER_MS = 300.0
 private const val MEMORY_AGAIN_MS = 30_000L
 private const val SURVIVE_MS = 8000L
 private const val GOOD_FRAMES = 3
