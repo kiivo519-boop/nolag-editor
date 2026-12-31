@@ -8,6 +8,7 @@ import app.absentmotion.library.ProjectSaver
 import app.absentmotion.library.ProjectStore
 import app.absentmotion.library.Recovery
 import app.absentmotion.model.Scene
+import app.absentmotion.model.effects
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
