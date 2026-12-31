@@ -1,4 +1,6 @@
 #include "scene.h"
+#include "include/core/SkString.h"
+#include "include/effects/SkRuntimeEffect.h"
 #include "include/core/SkSamplingOptions.h"
 #include "include/effects/SkImageFilters.h"
 
