@@ -1698,6 +1698,79 @@ void PlayInDevice(SkCanvas* canvas, const SkPicture* picture) {
     canvas->restore();
 }
 
+// AM_BLUR_SAMPLES draws every moment of Motion Blur on its own, as before, to compare the pictures.
+static const bool gOnePicture = !std::getenv("AM_BLUR_SAMPLES");
+
+// Whether the layer, apart from its place and opacity, looks the same through the whole exposure. Only then one picture of it,
+// spread along its way, is the same blur as many pictures added up. Anything that changes keeps being drawn again and again.
+static bool SameLook(const std::vector<Layer>& siblings, const Layer& l, double from, double to, int depth) {
+    if (l.kind == "model" || l.projected || l.sprite || depth >= kMaxParentDepth) return false;
+    if (l.kind != "embedScene" && l.kind != "shape" && l.kind != "text") return false;
+    if (l.kind != "embedScene" && (l.keyedPoints || TextAnimated(l) || !l.steps.empty())) return false;
+    bool copied = false;
+    for (const LayerEffect& e : l.effects) {
+        if (e.hidden) continue;
+        if (e.id == "absent.echo" || e.id == "absent.timeslice" || e.id == "absent.videofeedback" || e.id == "absent.timequant" || e.id == "absent.shutterblur") return false;
+        if (DrawingEffect(e.id) || e.id == kParticles || (copied && MotionEffect(e.id) && e.id != "absent.motionblur")) return false;
+        if (!RepeatEffect(e.id)) continue;
+        const float t = l.localTime(from);
+        if (e.id == "absent.scatterfield" || e.id == "absent.repeatalongpath" || Setting(e, "time", t, 0) != 0 || Setting(e, "copyDelay", t, 0) != 0) return false;
+        copied = true;
+    }
+    const float a = l.localTime(from), b = l.localTime(to);
+    const auto still = [&](const Anim& x) { return x.steady(a, b); };
+    const auto edge = [&](const Edge& e) { return still(e.color) && still(e.size) && still(e.opacity) && still(e.hardness) && still(e.offset); };
+    if (!still(l.fillColor) || !still(l.stroke.color) || !still(l.stroke.size) || !edge(l.shadow) || !std::all_of(l.borders.begin(), l.borders.end(), edge) ||
+        !std::all_of(l.props.begin(), l.props.end(), [&](const Property& p) { return still(p.anim); })) return false;
+    if (gEffects && !(gEffects->moves && gEffects->moves(l, a, b))) return false;
+    if (l.kind != "embedScene") return true;
+    const double ia = DrawnTime(l, from), ib = DrawnTime(l, to);
+    if (ia < 0 || ib < 0) return false;
+    return std::all_of(l.inner().begin(), l.inner().end(), [&](const Layer& c) {
+        if (c.kind == "audio" || c.kind == "nullobj" || !(c.activeAt(ia) || c.activeAt(ib))) return true;
+        if (c.activeAt(ia) != c.activeAt(ib) || !still(c.opacity)) return false;
+        return SteadyPlacement(l.inner(), c, ia, ib, 0) && SameLook(l.inner(), c, ia, ib, depth + 1);
+    });
+}
+
+static float LargestLayer(SkCanvas* canvas) {
+    static thread_local float largest = 16384;
+    if (const auto* context = canvas->recordingContext()) largest = (float)std::min(context->maxTextureSize(), context->maxRenderTargetSize());
+#if defined(SK_GRAPHITE)
+    else if (const auto* recorder = canvas->recorder()) largest = (float)recorder->maxTextureSize();
+#endif
+    return largest;
+}
+
+static bool DrawSmeared(SkCanvas* canvas, const std::vector<Layer>& siblings, const Layer& l, double timeMs, const MediaPictures& pictures, const Override& sample, SkPaint composite,
+                        const std::vector<SkMatrix>& path, const std::vector<float>& share, const SkRect& seen, const SkRect* body, float most, float reads) {
+    SkDevice* device = SkCanvasPriv::TopDevice(canvas);
+    const SkM44 placed = canvas->getLocalToDevice();
+    const SkMatrix view = device ? device->localToDevice() : placed.asM33();
+    SkMatrix undo;
+    if (seen.isEmpty() || view.hasPerspective() || !view.invert(&undo)) return false;
+    SkRect area = view.mapRect(seen);
+    if (device && !area.intersect(SkRect::Make(device->devClipBounds()))) return true;
+    if (std::any_of(path.begin(), path.end(), [](const SkMatrix& m) { return m.getMinScale() < 0.5f; })) return false;
+    std::vector<SkMatrix> back;
+    for (const SkMatrix& m : path) back.push_back(SkMatrix::Concat(view, SkMatrix::Concat(m, undo)));
+    const SkRect whole = body ? view.mapRect(*body) : SkRect::MakeEmpty();
+    sk_sp<SkImageFilter> smear = PathFilter(back, share, area, body ? &whole : nullptr, 1, most, reads, LargestLayer(canvas));
+    if (!smear) return false;
+    const int saved = canvas->save();
+    if (body) canvas->clipRect(seen);
+    composite.setImageFilter(std::move(smear));
+    canvas->setMatrix(device ? device->deviceToGlobal() : SkM44());
+    canvas->saveLayer(nullptr, &composite);
+    canvas->setMatrix(placed);
+    const int64_t wide = SetWideLayer(InsideGroup() ? -1 : l.id);
+    DrawOne(canvas, siblings, l, timeMs, pictures, sample);
+    SetWideLayer(wide);
+    canvas->restoreToCount(saved);
+    Pulse();
+    return true;
+}
+
 void DrawShuttered(SkCanvas* canvas, const std::vector<Layer>& siblings, const Layer& l, double timeMs,
                    const MediaPictures& pictures, const Override& ov, const ShutterBlur& shutter) {
     const double open = 1000.0 / std::max(gScene ? gScene->fps : 30, 1) * shutter.angle / 360;
@@ -1828,6 +1901,40 @@ void DrawShuttered(SkCanvas* canvas, const std::vector<Layer>& siblings, const L
         if (visibleAt(at((i + 0.5) / samples))) { anyVisible = true; break; }
     }
     if (!anyVisible) return;
+    const bool chip = canvas->recordingContext() || canvas->recorder();
+    if (gOnePicture && shutter.adaptive && (heavyPass || (chip && samples > 12)) && !canvas->getTotalMatrix().hasPerspective() &&
+        !(InsideGroup() && gEffects && gEffects->wraps && gEffects->wraps(l)) && SameLook(siblings, l, at(0), at(1), 0)) {
+        const int steps = std::clamp(samples, 8, 16);
+        std::vector<SkMatrix> path, back;
+        std::vector<float> share;
+        for (int i = 0; i <= steps; i++) path.push_back(SiblingMatrix(siblings, l, at((double)i / steps)));
+        for (int i = 0; i < steps; i++) {
+            const double when = at((i + 0.5) / steps);
+            share.push_back(visibleAt(when) ? std::clamp(ov.unitOpacity ? ov.alpha : l.opacity.get(0, l.localTime(when), 1) * MotionOpacity(l, when) * ov.alpha, 0.0f, 1.0f) : 0.0f);
+        }
+        const SkMatrix drawn = SiblingMatrix(siblings, l, timeMs);
+        const float spread = l.kind != "model" && !HasRepeat(l) && !l.projected && !ShadowOn(l) ? (gEffects && gEffects->reach ? gEffects->reach(l, timeMs) : 0.0f) : INFINITY;
+        SkMatrix undo;
+        SkRect seen = canvas->getLocalClipBounds(), body;
+        const bool flat = drawn.invert(&undo) && !drawn.hasPerspective() && std::none_of(path.begin(), path.end(), [&](const SkMatrix& m) {
+            SkMatrix from;
+            if (m.hasPerspective() || !m.invert(&from)) return true;
+            back.push_back(SkMatrix::Concat(drawn, from));
+            return false;
+        });
+        const bool bounded = flat && composite.asBlendMode() != SkBlendMode::kDstIn && std::isfinite(spread) && ContentRect(l, timeMs, drawn, &body, true, false, SIZE_MAX);
+        if (bounded) {
+            const float grow = spread * std::max(drawn.getMaxScale(), 1.0f) + 4;
+            body.outset(grow, grow);
+            SkRect swept = SkRect::MakeEmpty();
+            for (const SkMatrix& m : path) swept.join(SkMatrix::Concat(m, undo).mapRect(body));
+            if (!seen.intersect(swept)) return;
+        }
+        Override whole = sample;
+        whole.unitOpacity = true;
+        whole.alpha = 1;
+        if (flat && DrawSmeared(canvas, siblings, l, timeMs, pictures, whole, composite, back, share, seen, bounded ? &body : nullptr, 0.6f * samples, chip ? INFINITY : 3.0f * samples)) return;
+    }
     if (heavyPass) {
         const SkMatrix toDevice = canvas->getTotalMatrix();
         const float effectReach = l.kind != "model" && !HasRepeat(l) && !l.projected && !ShadowOn(l) && !toDevice.hasPerspective()

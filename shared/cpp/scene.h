@@ -336,6 +336,8 @@ bool FastShutterBlur();
 void SetShutterAnyTime(bool on);
 bool ShutterAnyTime();
 sk_sp<SkImageFilter> SmearFilter(SkVector moved);
+sk_sp<SkImageFilter> PathFilter(const std::vector<SkMatrix>& back, const std::vector<float>& share, const SkRect& seen, const SkRect* body, float pixels, float most, float reads, float largest, sk_sp<SkImageFilter> input = nullptr);
+int64_t SetWideLayer(int64_t id);
 void ApplyMotion(const Layer& layer, double timeMs, Placement* placement, size_t from = 0);
 void ParentTerms(const Layer& layer, double timeMs, const Placement& parent, SkPoint* scale, float* rotation);
 void ParentRoll(const Layer& layer, double timeMs, Placement* own);
@@ -460,6 +462,8 @@ struct LayerEffects {
     std::function<bool(SkCanvas*, const Scene&, const Layer&, double, const SkRect&, const SkMatrix&, const std::function<void(SkCanvas*)>&,
                        const std::function<void(SkCanvas*)>&, const std::function<void(SkCanvas*)>&)> draw;
     std::function<bool(const Layer&, float, float)> steady;
+    // Like steady, but what only moves the layer or changes its colors evenly may change.
+    std::function<bool(const Layer&, float, float)> moves;
     std::function<sk_sp<SkImage>(const sk_sp<SkImage>&, bool)> upload;
     std::function<sk_sp<SkImage>(const std::string&, int64_t, int, float)> past;
     std::function<sk_sp<SkImage>(const std::string&, int64_t, int, int)> slice;

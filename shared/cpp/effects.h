@@ -33,7 +33,7 @@ public:
     bool wraps(const Layer& layer) const;
     bool behind(const Layer& layer) const;
     float reach(const Layer& layer, double timeMs) const;
-    bool steady(const Layer& layer, float from, float to) const;
+    bool steady(const Layer& layer, float from, float to, bool moving = false) const;
     bool grabs(const std::vector<Layer>& layers, double timeMs) const;
     bool turnCorners(const Layer& layer, double timeMs, SkPoint corners[4]) const;
     bool draw(SkCanvas* canvas, const Scene& scene, const Layer& layer, double timeMs, const SkRect& area, const SkMatrix& placed,

@@ -1451,6 +1451,7 @@ thread_local Upload tUpload;
 thread_local float tPixel = 1, tOuter = 0, tEffectScale = 1, tZoomNext = 0;
 thread_local SkRect tVisible = SkRect::MakeEmpty();
 thread_local bool tNearFrame = false;
+thread_local int64_t tWideLayer = -1;
 
 sk_sp<SkImage> OnGpu(const sk_sp<SkImage>& image) {
     return image && tUpload ? tUpload(image) : image;
@@ -2112,6 +2113,8 @@ bool EffectRuntime::grabs(const std::vector<Layer>& layers, double timeMs) const
     });
 }
 
+int64_t SetWideLayer(int64_t id) { return std::exchange(tWideLayer, id); }
+
 bool EffectRuntime::active(const Layer& layer) const {
     return std::any_of(layer.effects.begin(), layer.effects.end(), [&](const LayerEffect& e) {
         if (e.hidden) return false;
@@ -2224,10 +2227,11 @@ bool EffectRuntime::reaches(const Layer& layer) const {
     });
 }
 
-bool EffectRuntime::steady(const Layer& layer, float from, float to) const {
+bool EffectRuntime::steady(const Layer& layer, float from, float to, bool moving) const {
     const auto still = [&](const Anim& a) { return a.steady(from, to); };
     return std::all_of(layer.effects.begin(), layer.effects.end(), [&](const LayerEffect& e) {
         if (e.hidden) return true;
+        if (moving && (MotionEffect(e.id) || e.id == "absent.motionblur")) return true;
         if (e.id == kPuppet) {
             const Property* sway = e.prop("sway");
             if (sway && (!still(sway->anim) || sway->anim.get(0, from, 0) >= 0.5f)) return false;
@@ -2237,6 +2241,7 @@ bool EffectRuntime::steady(const Layer& layer, float from, float to) const {
         const Property* changes = e.id == "absent.fabric" ? e.prop("speed") : nullptr;
         const bool waits = e.id == "absent.fabric" && (!changes || (still(changes->anim) && changes->anim.get(0, from, 0) < 0.001f));
         if (d && ((d->timed && !waits) || d->below)) return false;
+        if (moving && d && d->shader && d->pointwise && d->colorFilter && !d->blurred && !d->wide && !d->backdrop) return true;
         if (d && !std::all_of(d->defaults.begin(), d->defaults.end(), [&](const auto& k) { return still(k.second); })) return false;
         return std::all_of(e.props.begin(), e.props.end(), [&](const Property& p) { return still(p.anim); });
     });
@@ -2762,7 +2767,7 @@ sk_sp<SkImageFilter> EffectRuntime::chain(const Scene& scene, const Layer& layer
                 backdropWindow = Budgeted(bounds.makeOutset(reach, reach), bounds, SkMatrix::Scale(tPixel, tPixel), kWrapPixels);
             }
             if (cells) f = SkImageFilters::Crop(box, f);
-            cropGroupTiles = cropGroupTiles || (e.id == "absent.tiles" && InsideGroup() && !layer.projected);
+            cropGroupTiles = cropGroupTiles || (e.id == "absent.tiles" && InsideGroup() && !layer.projected && layer.id != tWideLayer);
         } else {
             continue;
         }
@@ -2890,6 +2895,7 @@ bool EffectRuntime::draw(SkCanvas* canvas, const Scene& scene, const Layer& laye
     }
     tVisible = canvas->getLocalClipBounds();
     tNearFrame = false;
+    if (layer.id == tWideLayer && tVisible.isFinite()) frame.join(tVisible);
     const bool zoomed = tZoom > 1;
     if ((InsideGroup() || zoomed) && !WorldView() && !layer.projected && tVisible.isFinite() && !tVisible.isEmpty()) {
         const float lt = layer.localTime(timeMs);

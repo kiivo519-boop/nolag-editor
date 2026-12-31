@@ -817,6 +817,128 @@ sk_sp<SkImageFilter> SmearFilter(SkVector moved) {
     return SkImageFilters::MatrixTransform(SkMatrix::RotateDeg(angle), linear, blurred);
 }
 
+static sk_sp<SkImageFilter> StepFilter(const std::vector<SkMatrix>& back, const SkPoint corners[4], float pixels, float taps, sk_sp<SkImageFilter> source) {
+    const auto step = [&](size_t i, int k) { return back[i + 1].mapPoint(corners[k]) - back[i].mapPoint(corners[k]); };
+    size_t longest = 0;
+    float reach = 0;
+    for (size_t i = 0; i + 1 < back.size(); i++) for (int k = 0; k < 4; k++) if (const float d = step(i, k).length(); d > reach) { reach = d; longest = i; }
+    for (size_t i = 0; i + 1 < back.size(); i++) for (int k = 0; k < 4; k++) {
+        const SkVector a = step(i, k), b = step(longest, k);
+        if (std::min((a - b).length(), (a + b).length()) * pixels > 3) return nullptr;
+    }
+    SkMatrix along;
+    if (!back[longest].invert(&along)) return nullptr;
+    along.postConcat(back[longest + 1]);
+    static const sk_sp<SkRuntimeEffect> effect = [] {
+        auto result = SkRuntimeEffect::MakeForShader(SkString(R"(
+uniform shader image;
+uniform float3 x, y;
+uniform float taps;
+half4 main(float2 p) {
+    float3 h = float3(p, 1);
+    float2 v = float2(dot(x, h), dot(y, h)) - p;
+    float4 sum = float4(0);
+    for (int j = 0; j < 16; j++) {
+        if (float(j) >= taps) break;
+        sum += image.eval(p + v * ((float(j) + 0.5) / taps - 0.5));
+    }
+    return half4(sum / taps);
+}
+)"));
+        return result.effect;
+    }();
+    if (!effect) return nullptr;
+    SkRuntimeEffectBuilder builder(effect);
+    builder.uniform("x") = SkV3{along.get(0), along.get(1), along.get(2)};
+    builder.uniform("y") = SkV3{along.get(3), along.get(4), along.get(5)};
+    builder.uniform("taps") = taps;
+    return SkImageFilters::RuntimeShader(builder, reach, "image", std::move(source), true);
+}
+
+sk_sp<SkImageFilter> PathFilter(const std::vector<SkMatrix>& back, const std::vector<float>& share, const SkRect& seen, const SkRect* body, float pixels, float most, float reads, float largest, sk_sp<SkImageFilter> input) {
+    constexpr int kSteps = 16, kTaps = 16;
+    const int steps = (int)share.size();
+    if (steps < 1 || steps > kSteps || (int)back.size() != steps + 1) return nullptr;
+    SkPoint corners[4];
+    seen.toQuad(corners);
+    float reach = 0, length = 0;
+    for (const SkPoint& p : corners) {
+        float run = 0;
+        for (size_t i = 0; i < back.size(); i++) {
+            const SkPoint q = back[i].mapPoint(p);
+            reach = std::max(reach, (q - p).length());
+            if (i > 0) run += (q - back[i - 1].mapPoint(p)).length();
+        }
+        length = std::max(length, run);
+    }
+    if (!(pixels > 0)) pixels = 1;
+    if (!std::isfinite(reach) || !std::isfinite(length)) return nullptr;
+    SkRect needed = seen;
+    for (const SkMatrix& m : back) needed.join(m.mapRect(seen));
+    needed.outset(2, 2);
+    if (body && !needed.intersect(*body)) return nullptr;
+    if (needed.width() * needed.height() > most * seen.width() * seen.height()) return nullptr;
+    if ((std::max(needed.width(), needed.height()) + 2 * length / steps) * pixels + 8 > largest) return nullptr;
+    const float even = std::max(std::ceil(length * pixels / (2.0f * steps)), 1.0f);
+    float taps[kSteps] = {};
+    sk_sp<SkImageFilter> source = SkImageFilters::Crop(needed, std::move(input));
+    sk_sp<SkImageFilter> fine = even > 2 ? StepFilter(back, corners, pixels, std::min(even, (float)kTaps), source) : nullptr;
+    for (int i = 0; i < steps; i++) {
+        float way = 0;
+        if (!fine) for (const SkPoint& p : corners) way = std::max(way, (back[i + 1].mapPoint(p) - back[i].mapPoint(p)).length());
+        taps[i] = std::clamp(std::ceil(way * pixels / 2), 1.0f, (float)kTaps);
+    }
+    float sum = fine ? std::min(even, (float)kTaps) : 0;
+    for (float n : taps) sum += n;
+    if (sum > reads) return nullptr;
+    if (fine) source = std::move(fine);
+    static const sk_sp<SkRuntimeEffect> effect = [] {
+        auto result = SkRuntimeEffect::MakeForShader(SkString(R"(
+uniform shader image;
+uniform float3 x[17];
+uniform float3 y[17];
+uniform float taps[16];
+uniform float weight[16];
+uniform float steps;
+half4 main(float2 p) {
+    float3 h = float3(p, 1);
+    float4 sum = float4(0);
+    float2 a = float2(dot(x[0], h), dot(y[0], h));
+    for (int i = 0; i < 16; i++) {
+        if (float(i) >= steps) break;
+        float2 b = float2(dot(x[i + 1], h), dot(y[i + 1], h));
+        float n = taps[i];
+        float2 v = (b - a) / n, q = a + 0.5 * v;
+        float4 part = float4(0);
+        for (int j = 0; j < 16; j++) {
+            if (float(j) >= n) break;
+            part += image.eval(q);
+            q += v;
+        }
+        sum += part * weight[i];
+        a = b;
+    }
+    return half4(sum);
+}
+)"));
+        return result.effect;
+    }();
+    if (!effect) return nullptr;
+    SkRuntimeEffectBuilder builder(effect);
+    float x[3 * (kSteps + 1)] = {}, y[3 * (kSteps + 1)] = {}, weight[kSteps] = {};
+    for (int i = 0; i <= kSteps; i++) {
+        const SkMatrix& m = back[std::min(i, steps)];
+        for (int k = 0; k < 3; k++) { x[3 * i + k] = m.get(k); y[3 * i + k] = m.get(3 + k); }
+        if (i < steps) weight[i] = share[i] / (steps * taps[i]);
+    }
+    builder.uniform("x").set(x, 3 * (kSteps + 1));
+    builder.uniform("y").set(y, 3 * (kSteps + 1));
+    builder.uniform("taps").set(taps, kSteps);
+    builder.uniform("weight").set(weight, kSteps);
+    builder.uniform("steps") = (float)steps;
+    return SkImageFilters::RuntimeShader(builder, reach, "image", std::move(source));
+}
+
 bool RepeatEffect(const std::string& id) {
     return std::any_of(std::begin(kRepeatIds), std::end(kRepeatIds), [&](const char* m) { return id == m; });
 }

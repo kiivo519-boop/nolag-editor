@@ -170,6 +170,7 @@ struct Desktop {
         fx.reach = [this](const am::Layer& l, double t) { return runtime.reach(l, t); };
         fx.wraps = [this](const am::Layer& l) { return runtime.wraps(l); };
         fx.steady = [this](const am::Layer& l, float a, float b) { return runtime.steady(l, a, b); };
+        fx.moves = [this](const am::Layer& l, float a, float b) { return runtime.steady(l, a, b, true); };
         fx.turn = [this](const am::Layer& l, double t, SkPoint* c) { return runtime.turnCorners(l, t, c); };
         fx.past = [this](const std::string& uri, int64_t layer, int copy, float gain) { return trails.at(uri, layer, copy, gain); };
         fx.slice = [this](const std::string& uri, int64_t layer, int slice, int slices) { return trails.slice(uri, layer, slice, slices); };

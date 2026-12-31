@@ -303,6 +303,7 @@ private:
         fx.reach = [this](const Layer& layer, double time) { return fEffects.reach(layer, time); };
         fx.wraps = [this](const Layer& layer) { return fEffects.wraps(layer); };
         fx.steady = [this](const Layer& layer, float from, float to) { return fEffects.steady(layer, from, to); };
+        fx.moves = [this](const Layer& layer, float from, float to) { return fEffects.steady(layer, from, to, true); };
         fx.turn = [this](const Layer& layer, double time, SkPoint* corners) { return fEffects.turnCorners(layer, time, corners); };
         if (++fDraws % kUploadIdle == 0) std::erase_if(fUploads, [&](const auto& kept) { return kept.second.seen + kUploadIdle < fDraws; });
         fx.upload = [this](const sk_sp<SkImage>& image, bool mipmapped) { return this->upload(image, mipmapped); };

@@ -8,7 +8,7 @@ on:
         description: Gradle test filters, separated by spaces
         default: 'app.absentmotion.pc.DeskBeatsTest'
       before:
-        description: A commit whose pictures and export times are compared with this one, none if left empty
+        description: A commit whose pictures and export times are compared with this one, blur for Motion Blur alone, none if left empty
         default: ''
       gpu:
         description: Draw as on a graphics card (a software one)
@@ -120,7 +120,7 @@ jobs:
           print('ran', ran, 'failed', bad)
           P
       - name: Compare with the version before
-        if: inputs.before != ''
+        if: inputs.before != '' && !cancelled()
         env:
           BEFORE: ${{ inputs.before }}
           CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -128,4 +128,6 @@ jobs:
           CC: clang
           CXX: clang++
           FFAMP_DEPS: ${{ github.workspace }}/ffamp-libraries
-        run: python3 tools/desk_compare.py "$BEFORE"
+        run: |
+          python3 -m pip install -q --break-system-packages numpy pillow
+          if [ "$BEFORE" = blur ]; then python3 tools/desk_compare.py; else python3 tools/desk_compare.py "$BEFORE"; fi
