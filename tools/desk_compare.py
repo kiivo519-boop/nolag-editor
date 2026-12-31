@@ -53,10 +53,16 @@ def old_tree(commit):
 
 
 def show(title, a, b):
-    sheet = Image.new("RGB", (a.width + b.width + 6, a.height), "white")
-    sheet.paste(a, (0, 0))
-    sheet.paste(b, (a.width + 6, 0))
-    sheet.thumbnail((720, 640))
+    """Both whole, and both close by where they differ most."""
+    soft = [np.asarray(i.filter(ImageFilter.BoxBlur(3)), np.float32) for i in (a, b)]
+    y, x = np.unravel_index(np.abs(soft[0] - soft[1]).max(axis=2).argmax(), soft[0].shape[:2])
+    print(f"  {title}: most at {x},{y} of {a.width}x{a.height}")
+    side = 48
+    left, top = min(max(x - side // 2, 0), a.width - side), min(max(y - side // 2, 0), a.height - side)
+    sheet = Image.new("RGB", (4 * 360 + 18, 640), "white")
+    for i, picture in enumerate((a, b)):
+        sheet.paste(picture.resize((360, 640)), (i * 366, 0))
+        sheet.paste(picture.crop((left, top, left + side, top + side)).resize((360, 360), Image.NEAREST), ((i + 2) * 366, 0))
     data = io.BytesIO()
     sheet.save(data, "JPEG", quality=70)
     print(f"SHEET {title} {base64.b64encode(data.getvalue()).decode()}")
