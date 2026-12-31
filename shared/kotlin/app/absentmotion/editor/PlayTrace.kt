@@ -7,6 +7,8 @@ internal object PlayTrace {
         private var sum = 0.0
         private var most = 0.0
         @Synchronized fun add(ms: Double) { count++; sum += ms; if (ms > most) most = ms }
+        @Synchronized fun keep(): Triple<Int, Double, Double> = Triple(count, sum, most)
+        @Synchronized fun back(kept: Triple<Int, Double, Double>) { count = kept.first; sum = kept.second; most = kept.third }
         @Synchronized fun take(): String? = (if (count == 0) null else "%.1f/%.0f ms".format(java.util.Locale.ROOT, sum / count, most)).also { count = 0; sum = 0.0; most = 0.0 }
     }
 
@@ -29,6 +31,7 @@ internal object PlayTrace {
     private var pictures = 0
     private var latePictures = 0
     private var firstPictureMs = -1L
+    private var firstReadMs = -1.0
     private var lastPictureNs = 0L
     private var stillMs = 0L
     private var beganNs = 0L
@@ -38,7 +41,15 @@ internal object PlayTrace {
     @Synchronized fun pressed(videos: Boolean = true) {
         beganNs = if (videos) System.nanoTime() else 0L
         lastPictureNs = beganNs
-        pictures = 0; latePictures = 0; firstPictureMs = -1; stillMs = 0; sources.clear()
+        pictures = 0; latePictures = 0; firstPictureMs = -1; firstReadMs = -1.0; stillMs = 0; sources.clear()
+        videos.take()
+    }
+
+    /** How long the decoder took for a picture while playing, without the drawing. */
+    @Synchronized fun read(ms: Double) {
+        if (beganNs == 0L) return
+        if (firstReadMs < 0) firstReadMs = ms
+        videos.add(ms)
     }
 
     /** A new picture of a video reached the preview while playing: [late] when it was only on the way to the one that is due. */
@@ -55,8 +66,8 @@ internal object PlayTrace {
     @Synchronized private fun pictures(): String? {
         if (beganNs == 0L) return null
         val seconds = (System.nanoTime() - beganNs) / 1e9
-        val text = if (pictures == 0) "no new video picture" else "video pictures $pictures, %.0f a second, first after %d ms, longest wait %d ms, %d late, from %s".format(java.util.Locale.ROOT,
-            pictures / seconds.coerceAtLeast(0.001), firstPictureMs, stillMs, latePictures, sources.entries.joinToString(", ") { "${it.key} x${it.value}" })
+        val text = if (pictures == 0) "no new video picture" else "video pictures $pictures, %.0f a second, first after %d ms and read in %.0f ms, longest wait %d ms, %d late, from %s".format(java.util.Locale.ROOT,
+            pictures / seconds.coerceAtLeast(0.001), firstPictureMs, firstReadMs, stillMs, latePictures, sources.entries.joinToString(", ") { "${it.key} x${it.value}" })
         beganNs = 0L
         return text
     }
@@ -113,7 +124,7 @@ internal object PlayTrace {
         return text
     }
 
-    fun begin(fps: Int) { take(); synchronized(this) { this.fps = fps } }
+    fun begin(fps: Int) { val reads = videos.keep(); take(); videos.back(reads); synchronized(this) { this.fps = fps } }
 
     fun take(): String {
         val parts = listOfNotNull(

@@ -528,7 +528,8 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             val pts = source.wantedPts(time)
             if (publishedPts == pts && (publishedSharp || !full)) { ready(); return source }
             val seeks = source.seeks
-            val image = source.frame(time, exact || !request.playing, ::obsolete) ?: (if (exact) source.frame(time, true, ::obsolete) else null) ?: run {
+            val began = System.nanoTime()
+            val image = source.frame(time, exact || !request.playing, ::obsolete).also { if (!exact && request.playing) app.absentmotion.editor.PlayTrace.read((System.nanoTime() - began) / 1e6) } ?: (if (exact) source.frame(time, true, ::obsolete) else null) ?: run {
                 if (full) return null
                 if (!exact && !obsolete()) {
                     retryAt = System.nanoTime() + RETRY_NS
