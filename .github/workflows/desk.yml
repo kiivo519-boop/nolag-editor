@@ -22,10 +22,8 @@ jobs:
   desk:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    env:
-      AM_VULKAN_CPU: ${{ inputs.gpu && '1' || '' }}
-      AM_SOFTWARE_RENDER: ${{ inputs.gpu && '' || '1' }}
     steps:
+      - run: echo "${{ inputs.gpu && 'AM_VULKAN_CPU=1' || 'AM_SOFTWARE_RENDER=1' }}" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -74,7 +72,7 @@ jobs:
       - name: Build the FFamp libraries
         if: steps.ffamp.outputs.cache-hit != 'true'
         run: |
-          JOBS=4 third_party/FFamp/third_party/build_linux.sh "$PWD/ffamp-libraries" /tmp/ffamp-work
+          JOBS=4 bash third_party/FFamp/third_party/build_linux.sh "$PWD/ffamp-libraries" /tmp/ffamp-work
           du -sh ffamp-libraries
       - if: steps.ffamp.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -87,6 +85,8 @@ jobs:
           key: ccache-linux-${{ github.run_id }}
           restore-keys: ccache-linux-
       - name: Build the engine
+        id: engine
+        shell: bash
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
@@ -120,7 +120,7 @@ jobs:
           print('ran', ran, 'failed', bad)
           P
       - name: Compare with the version before
-        if: inputs.before != '' && !cancelled()
+        if: inputs.before != '' && !cancelled() && steps.engine.outcome == 'success'
         env:
           BEFORE: ${{ inputs.before }}
           CMAKE_C_COMPILER_LAUNCHER: ccache
