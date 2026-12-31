@@ -105,7 +105,7 @@ def lines(text, starts):
 
 if sys.argv[1:] == ["export"]:
     for fx in ("motionblur,autoshake", "motionblur,autoshake,deepglow"):
-        for name, env in (("each", {"AM_BLUR_SAMPLES": "1"}), ("now", {})):
+        for name, env in (("now", {}), ("each", {"AM_BLUR_SAMPLES": "1"}), ("now", {})):
             print(f"\nExport, {name}", flush=True)
             lines(gradle(ROOT, "ExportTimingTest.wholeExport", "timing", AM_TIMING="1", AM_TIMING_SECONDS="1", AM_TIMING_EFFECTS=fx, **env), "WHOLE")
     sys.exit()

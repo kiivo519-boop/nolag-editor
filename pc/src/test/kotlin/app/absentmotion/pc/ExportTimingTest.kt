@@ -63,9 +63,15 @@ class ExportTimingTest {
             val scene = scene()
             val s = ExportSettings(540, 30)
             val t = System.nanoTime()
-            Exporter(Desk.context, engine, MediaStoreExport(Desk.context)).export(ExportKind.Video, scene, s, 0, "whole") { }
-            println("WHOLE ${System.getenv("AM_TIMING_EFFECTS")}: ${fps(frameCount(scene, s.fps), System.nanoTime() - t)}")
-        } finally { engine.close() }
+            var first = 0L
+            Exporter(Desk.context, engine, MediaStoreExport(Desk.context)).export(ExportKind.Video, scene, s, 0, "whole") { p -> if (first == 0L && p > 0f) first = System.nanoTime() - t }
+            val total = System.nanoTime() - t
+            println("WHOLE ${System.getenv("AM_TIMING_EFFECTS")}: ${fps(frameCount(scene, s.fps), total)}, first frame after ${first / 1_000_000} ms, all in ${total / 1_000_000} ms")
+        } finally {
+            val t = System.nanoTime()
+            engine.close()
+            println("WHOLE closed in ${(System.nanoTime() - t) / 1_000_000} ms")
+        }
     }
 
     @Test fun exportStages() = runBlocking {
