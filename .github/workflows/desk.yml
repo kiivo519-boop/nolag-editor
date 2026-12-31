@@ -1,0 +1,131 @@
+name: desk
+
+# The engine as the PC version has it, built and tried on Linux: the real drawing, the real videos, no window.
+on:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: Gradle test filters, separated by spaces
+        default: 'app.absentmotion.pc.DeskBeatsTest'
+      before:
+        description: A commit whose pictures and export times are compared with this one, none if left empty
+        default: ''
+      gpu:
+        description: Draw as on a graphics card (a software one)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  desk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      AM_VULKAN_CPU: ${{ inputs.gpu && '1' || '' }}
+      AM_SOFTWARE_RENDER: ${{ inputs.gpu && '' || '1' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Tools
+        run: |
+          set +o pipefail
+          tools/sdk_install.sh "platforms;android-37.0"
+          sudo apt-get update -q > /dev/null
+          sudo apt-get install -y -q clang cmake ninja-build ccache nasm meson autoconf automake libtool pkg-config patchelf \
+            libfontconfig-dev libfreetype-dev libvulkan1 mesa-vulkan-drivers libasound2t64 libgl1 xvfb > /dev/null
+      - id: skia
+        uses: actions/cache/restore@v4
+        with:
+          path: third_party/skia
+          key: skia-linux-${{ hashFiles('linux/skia.sh', 'linux/skia-args.gn', 'tools/build_gn.sh', 'tools/skia_sync.py', 'tools/skia-patches/*.patch') }}
+      - name: Build Skia
+        if: steps.skia.outputs.cache-hit != 'true'
+        run: |
+          S=third_party/skia
+          C=$(sed -n 's/^COMMIT=//p' tools/build_skia.sh)
+          git init -q $S && git -C $S remote add origin https://skia.googlesource.com/skia
+          git -C $S fetch -q --depth 1 origin "$C" && git -C $S checkout -q FETCH_HEAD
+          python3 tools/skia_sync.py $S > /dev/null
+          linux/skia.sh | tail -3
+          rm -rf $S/out/linux-x64/obj third_party/gn-src
+          find $S -name .git -prune -exec rm -rf {} +
+          du -sh $S
+      - if: steps.skia.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: third_party/skia
+          key: ${{ steps.skia.outputs.cache-primary-key }}
+      - id: ffamp
+        uses: actions/cache/restore@v4
+        with:
+          path: ffamp-libraries
+          key: ffamp-linux-${{ hashFiles('third_party/FFamp/third_party/build_linux.sh') }}
+      - name: Build the FFamp libraries
+        if: steps.ffamp.outputs.cache-hit != 'true'
+        run: |
+          JOBS=4 third_party/FFamp/third_party/build_linux.sh "$PWD/ffamp-libraries" /tmp/ffamp-work
+          du -sh ffamp-libraries
+      - if: steps.ffamp.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ffamp-libraries
+          key: ${{ steps.ffamp.outputs.cache-primary-key }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-linux-${{ github.run_id }}
+          restore-keys: ccache-linux-
+      - name: Build the engine
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CC: clang
+          CXX: clang++
+          CCACHE_MAXSIZE: 1500M
+          FFAMP_DEPS: ${{ github.workspace }}/ffamp-libraries
+        run: linux/build.sh 2>&1 | grep -v 'warning:' | tail -60 && ls -l pc/build/native*/*.so
+      - name: Tests
+        if: inputs.tests != ''
+        env:
+          TESTS: ${{ inputs.tests }}
+          FFAMP_DEPS: ${{ github.workspace }}/ffamp-libraries
+        run: |
+          set -f
+          args=""; for t in $TESTS; do args="$args --tests $t"; done
+          cd pc && xvfb-run -a ./gradlew --no-daemon test -x nativeBuild $args
+      - name: What went wrong
+        if: always()
+        run: |
+          python3 - <<'P'
+          import glob, html, re
+          ran = bad = 0
+          for f in sorted(glob.glob('pc/build/test-results/test/*.xml')):
+              t = open(f, errors='replace').read()
+              m = re.search(r'<testsuite name="([^"]+)" tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)".*?time="([^"]+)"', t)
+              if m: print(*m.groups()); ran += int(m[2]); bad += int(m[4]) + int(m[5])
+              for c in re.findall(r'<testcase name="([^"]+)"[^>]*>\s*<failure message="(.*?)"', t, re.S): print('  FAILED', c[0], html.unescape(c[1])[:1200])
+              out = re.search(r'<system-out><!\[CDATA\[(.*?)\]\]>', t, re.S)
+              if out and out[1].strip(): print('  OUT', out[1][-3000:])
+          print('ran', ran, 'failed', bad)
+          P
+      - name: Compare with the version before
+        if: inputs.before != ''
+        env:
+          BEFORE: ${{ inputs.before }}
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CC: clang
+          CXX: clang++
+          FFAMP_DEPS: ${{ github.workspace }}/ffamp-libraries
+        run: python3 tools/desk_compare.py "$BEFORE"
