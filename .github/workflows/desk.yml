@@ -41,7 +41,7 @@ jobs:
           tools/sdk_install.sh "platforms;android-37.0"
           sudo apt-get update -q > /dev/null
           sudo apt-get install -y -q clang cmake ninja-build ccache nasm meson autoconf automake libtool pkg-config patchelf \
-            libfontconfig-dev libfreetype-dev libvulkan1 mesa-vulkan-drivers libasound2t64 libgl1 xvfb > /dev/null
+            libfontconfig-dev libfreetype-dev libvulkan1 mesa-vulkan-drivers libasound2t64 libgl1 xvfb ffmpeg > /dev/null
       - id: skia
         uses: actions/cache/restore@v4
         with:
