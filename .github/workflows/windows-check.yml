@@ -23,7 +23,7 @@ permissions:
 jobs:
   check:
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Install
