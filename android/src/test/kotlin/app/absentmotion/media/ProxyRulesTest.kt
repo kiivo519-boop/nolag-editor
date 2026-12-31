@@ -56,6 +56,8 @@ class ProxyRulesTest {
         assertNotEquals(first, ProxyRules.key(uri, "1:2:3001:18.0"))
         assertNotEquals(first, ProxyRules.key("content://media/external/video/media/43", "1:2:3000:17.5"))
         assertNull(ProxyRules.key(uri, null))
+        assertEquals("a phone that was started again numbers its storage anew", first, ProxyRules.key(uri, "9:2:3000:17.5"))
+        assertNotEquals(first, ProxyRules.deviceKey(uri, "9:2:3000:17.5"))
     }
 
     @Test fun eachProxySizeHasItsOwnCopyAndTheDefaultKeepsTheOldName() {

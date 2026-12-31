@@ -94,7 +94,14 @@ internal object ProxyRules {
 
     fun roomFor(freeBytes: Long, neededBytes: Long): Boolean = freeBytes >= neededBytes + FREE_RESERVE
 
-    fun key(uri: String, version: String?, shortSide: Int = SHORT_SIDE): String? = digest(uri, version, if (shortSide == SHORT_SIDE) "\nturned" else "\nturned\n$shortSide")
+    fun key(uri: String, version: String?, shortSide: Int = SHORT_SIDE): String? = keyWith(uri, version?.let(::lasting), shortSide)
+
+    /** The key as it was before 0.4.1, with the number that the phone gives a storage; it may be another one after a restart. */
+    fun deviceKey(uri: String, version: String?, shortSide: Int = SHORT_SIDE): String? = keyWith(uri, version, shortSide)
+
+    private fun lasting(version: String): String = if (version.count { it == ':' } == 3) version.substringAfter(':') else version
+
+    private fun keyWith(uri: String, version: String?, shortSide: Int): String? = digest(uri, version, if (shortSide == SHORT_SIDE) "\nturned" else "\nturned\n$shortSide")
 
     fun earlierKey(uri: String, version: String?): String? = digest(uri, version, "")
 
@@ -471,6 +478,7 @@ object VideoProxies {
         }
         if (force) off.delete() else if (off.isFile) { synchronized(stateLock) { settled += uri }; return }
         val failures = ProxyRules.failures(failed.takeIf { it.isFile }?.readText())
+        if (!done.isFile) ProxyRules.deviceKey(uri, version, short)?.let { File(folder, "$it.mp4") }?.takeIf { it != done && it.isFile }?.let { if (it.renameTo(done)) made.update { n -> n + 1 } }
         if (done.isFile) kept(key, uri)
         if (done.isFile || failures >= (if (force) Int.MAX_VALUE else ProxyRules.MAX_TRIES)) { synchronized(stateLock) { settled += uri }; return }
         val resized = ProxyRules.SHORT_SIDES.filter { it != short }.mapNotNull { ProxyRules.key(uri, version, it) }.map { File(folder, "$it.mp4") }.filter { it.isFile }

@@ -26,6 +26,8 @@ import app.absentmotion.Tier
 import app.absentmotion.engine.EngineThread
 import app.absentmotion.export.Smoothing
 import app.absentmotion.model.Scene
+import app.absentmotion.model.imageUris
+import app.absentmotion.media.shownStretches
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import kotlin.math.abs
@@ -47,7 +49,7 @@ private const val MIB = 1L shl 20
 private const val MAX_BUDGET = 256 * MIB
 private const val MAX_DISK_BUDGET = 1024 * MIB
 private const val DISK_RESERVE = 1024 * MIB
-private const val CACHE_PREFIX = "preview-cache-"
+internal const val CACHE_PREFIX = "preview-cache-"
 private const val MAX_SIDE = 1920
 private const val ESTIMATE_PER_MILLE = 150L
 private const val QUALITY = 85
@@ -108,11 +110,16 @@ fun flattenOnChecker(rgba: ByteArray, width: Int, height: Int, cell: Float): Boo
     return translucent
 }
 
-class FrameStore(val first: Int, val budget: Long, private val file: java.io.File? = null, val raw: Boolean = false) : java.io.Closeable {
+/**
+ * Encoded frames of the preview, in the memory or in a [file]. With [lasting] the file tells by itself what it holds, so that it can be
+ * opened again after the app was closed; [reopen] does that, and a file that breaks off somewhere is used up to there.
+ */
+class FrameStore(val first: Int, val budget: Long, private val file: java.io.File? = null, val raw: Boolean = false, private val lasting: Boolean = false, reopen: Boolean = false) : java.io.Closeable {
     private data class Record(val data: ByteArray?, val offset: Long, val size: Int, val room: Int = size)
     private val holes = java.util.TreeMap<Int, ArrayDeque<Long>>()
     private val records = java.util.TreeMap<Int, Record>()
-    private val disk = file?.let { java.io.RandomAccessFile(it, "rw").apply { setLength(0) } }
+    private val disk = file?.let { java.io.RandomAccessFile(it, "rw").apply { if (!reopen) setLength(0) } }
+    private val head = if (lasting && file != null) HEAD else 0
     private var end = 0L
     private var closed = false
     @Volatile var bytes = 0L
@@ -124,6 +131,40 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
     val last: Int get() = synchronized(this) { records.lastKeyOrNull() ?: first - 1 }
     val onDisk: Boolean get() = disk != null
 
+    init { if (reopen && lasting && disk != null) runCatching { load(disk) } }
+
+    private fun load(from: java.io.RandomAccessFile) {
+        val length = from.length()
+        val bytes = ByteArray(HEAD)
+        var at = 0L
+        while (at + HEAD <= length) {
+            from.seek(at)
+            from.readFully(bytes)
+            val head = java.nio.ByteBuffer.wrap(bytes)
+            val magic = head.getInt()
+            val frame = head.getInt()
+            val size = head.getInt()
+            val room = head.getInt()
+            if (magic != MAGIC || head.getInt() != sum(frame, size, room) || room <= 0 || size !in 0..room || at + HEAD + room > length) break
+            val offset = at + HEAD
+            if (frame >= first) {
+                records.put(frame, Record(null, offset, size, room))?.let { this.bytes -= it.size; free(it) }
+                this.bytes += size
+            } else free(offset, room)
+            at = offset + room
+        }
+        end = at
+        count = records.size
+    }
+
+    private fun mark(offset: Long, frame: Int, size: Int, room: Int) {
+        val target = disk ?: return
+        target.seek(offset - HEAD)
+        target.write(java.nio.ByteBuffer.allocate(HEAD).putInt(MAGIC).putInt(frame).putInt(size).putInt(room).putInt(sum(frame, size, room)).array())
+    }
+
+    private fun sum(frame: Int, size: Int, room: Int) = (frame * 31 + size) * 31 + room xor MAGIC
+
     @Synchronized fun add(frame: ByteArray): Boolean = put(first + count, frame)
 
     @Synchronized fun put(index: Int, frame: ByteArray): Boolean {
@@ -131,11 +172,12 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
         val target = disk
         val hole = if (target == null) null else holes.ceilingKey(frame.size)
         val room = hole ?: frame.size
-        val offset = hole?.let { size -> holes.getValue(size).let { free -> free.removeFirst().also { if (free.isEmpty()) holes.remove(size) } } } ?: end
+        val offset = hole?.let { size -> holes.getValue(size).let { free -> free.removeFirst().also { if (free.isEmpty()) holes.remove(size) } } } ?: (end + head)
         if (target != null) {
-            try { target.seek(offset); target.write(frame) }
+            // The mark comes last: until it is there, a file that breaks off here holds nothing at this place.
+            try { target.seek(offset); target.write(frame); if (head > 0) mark(offset, index, frame.size, room) }
             catch (_: java.io.IOException) { free(offset, hole ?: 0); return false }
-            if (hole == null) end += frame.size
+            if (hole == null) end = offset + frame.size
         }
         records[index]?.let { bytes -= it.size; free(it) }
         records[index] = Record(if (target == null) frame else null, offset, frame.size, room)
@@ -145,7 +187,10 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
         return true
     }
 
-    private fun free(record: Record) = free(record.offset, if (disk == null) 0 else record.room)
+    private fun free(record: Record) {
+        if (head > 0) runCatching { mark(record.offset, -1, 0, record.room) }
+        free(record.offset, if (disk == null) 0 else record.room)
+    }
 
     private fun free(offset: Long, room: Int) { if (room > 0) holes.getOrPut(room) { ArrayDeque() }.addLast(offset) }
 
@@ -196,7 +241,10 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
         } catch (_: java.io.IOException) { null }
     }
 
-    @Synchronized override fun close() {
+    @Synchronized override fun close() = close(delete = true)
+
+    /** Closes the store; without [delete] a lasting one can be opened again. */
+    @Synchronized fun close(delete: Boolean) {
         if (closed) return
         closed = true
         runCatching { disk?.close() }
@@ -205,7 +253,12 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
         bytes = 0L
         count = 0
         runsDirty = true
-        file?.delete()
+        if (delete || !lasting) file?.delete()
+    }
+
+    private companion object {
+        const val HEAD = 20
+        const val MAGIC = 0x534D4652
     }
 
     private fun <K, V> java.util.TreeMap<K, V>.lastKeyOrNull(): K? = if (isEmpty()) null else lastKey()
@@ -654,7 +707,10 @@ object PreviewCache {
         currentCoroutineContext().ensureActive()
         if (key !== previous) return
         val before = store?.count ?: 0
-        store?.removeWhere { frame -> dirty.any { frame in it } || frame > next.scene.lastFrame }
+        val kept = store
+        if (kept != null) withContext(Dispatchers.IO) { kept.removeWhere { frame -> dirty.any { frame in it } || frame > next.scene.lastFrame } }
+        currentCoroutineContext().ensureActive()
+        if (key !== previous) return
         (before - (store?.count ?: 0)).let { if (it > 0) WorkLog.add("prepared frames: $it of $before outdated by a change${if (previous.resources != next.resources) " of a font or picture" else ""}") }
         dirty.forEach { light.clear(it.first.coerceAtLeast(0), it.last.coerceAtLeast(0) + 1) }
         if (dirty.isNotEmpty()) player?.drop()
@@ -677,11 +733,15 @@ object PreviewCache {
         if (why != null) {
             if (!automatic && previous == next && phase == Phase.Ready) return
             store?.count?.let { if (it > 0 && why.isNotEmpty()) WorkLog.add("prepared frames: all $it dropped, $why changed") }
-            clear()
+            clear(forget = false)
             val manager = context.applicationContext.getSystemService(ActivityManager::class.java)
             val budget = if (raw) rawStoreBudget(Runtime.getRuntime().maxMemory(), ActivityManager.MemoryInfo().also { manager?.getMemoryInfo(it) }.totalMem)
                 else storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, Tier.compatible), width, height)
-            store = (if (raw) null else heavyStore(context.applicationContext, budget)) ?: FrameStore(0, budget, raw = raw)
+            val again = if (raw) null else reopened(context.applicationContext, budget, next, width, height, cell)
+            if (key != null) return
+            store = again?.store ?: FrameStore(0, budget, raw = raw)
+            again?.light?.let { light.or(it) }
+            if (again != null && again.store.count > 0) WorkLog.add("prepared frames: ${again.store.count} found again")
             player = FramePlayer(store!!, width, height)
             automatic = true
             preparedCell = cell
@@ -748,15 +808,36 @@ object PreviewCache {
         } finally { encoder?.bitmap?.recycle() }
     }
 
-    private suspend fun heavyStore(context: Context, memory: Long): FrameStore? = withContext(Dispatchers.IO) {
+    private var shelf: FrameShelf? = null
+    private var shelfPrint = ""
+    /** The scene that the notes beside the kept frames speak of; frames of another one are only written after they are renewed. */
+    @Volatile private var remembered: app.absentmotion.model.XmlNode? = null
+
+    private suspend fun reopened(context: Context, memory: Long, next: CacheKey, width: Int, height: Int, cell: Float): FrameShelf.Found? = withContext(Dispatchers.IO) {
         val folder = context.cacheDir
-        val room = runCatching { diskBudget(folder.usableSpace) }.getOrDefault(0L)
+        val files = FrameShelf(folder, next.projectId)
+        val room = runCatching { diskBudget(folder.usableSpace + files.size) }.getOrDefault(0L)
         if (room <= memory) return@withContext null
-        folder.listFiles { f -> f.name.startsWith(CACHE_PREFIX) }?.forEach { it.delete() }
-        runCatching { FrameStore(0, room, java.io.File(folder, CACHE_PREFIX + System.nanoTime() + ".bin")) }.getOrNull()
+        folder.listFiles { f -> f.name.startsWith(CACHE_PREFIX) && !f.name.startsWith(FrameShelf.PREFIX) }?.forEach { it.delete() }
+        val media = (next.scene.shownStretches().keys + next.scene.node.imageUris()).sorted().joinToString("\n") { uri ->
+            // The device number of a storage may be another one after the phone was started again.
+            "$uri ${app.absentmotion.media.mediaVersion(context, uri)?.split(':')?.takeLast(2)?.joinToString(":")}"
+        }
+        val print = "${app.absentmotion.BuildConfig.VERSION_NAME} ${next.divisor} ${next.emoji} ${next.accurateBlur} ${next.group} ${next.proxies} ${width}x$height $cell\n$media"
+        runCatching { files.open(print, next.scene, room) }.onFailure { Log.w(TAG, "no room for prepared frames on the disk", it) }.getOrNull()?.also {
+            shelf = files
+            shelfPrint = print
+            remembered = if (it.current) next.scene.node else null
+        }
+    }
+
+    private fun remember(next: CacheKey, quick: java.util.BitSet) {
+        val files = shelf ?: return
+        if (runCatching { files.note(shelfPrint, next.scene, quick) }.isSuccess) remembered = next.scene.node
     }
 
     private suspend fun prepareHeavy(state: EditorState, next: CacheKey, at: Int, width: Int, height: Int, cell: Float, built: FrameStore, current: () -> Boolean) {
+        if (built.onDisk && remembered !== next.scene.node) (light.clone() as java.util.BitSet).let { quick -> withContext(Dispatchers.IO) { remember(next, quick) } }
         val costly = if (rushing) null else withContext(Dispatchers.Default) { next.scene.costlyFrames() }
         // What earlier rounds made counts from the start, or the percentage would fall back after every touch.
         fun planned() = HeavyFrames(next.scene.lastFrame, at, next.scene.fps, rushing, sparse, smooth != null && smooth == next.projectId).also {
@@ -872,6 +953,7 @@ object PreviewCache {
             VideoProxies.preparing = false
             preparing = null
             encoders.forEach { it.bitmap.recycle() }
+            if (built.onDisk && frames > heavyFrames && key == next) (light.clone() as java.util.BitSet).let { quick -> withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { remember(next, quick) } }
             revise(force = true)
             lastDrawn = frames
             val waiting = failures > 0 && VideoProxies.progress.value.isNotEmpty()
@@ -941,7 +1023,7 @@ object PreviewCache {
             try {
                 val started = System.nanoTime()
                 val built = kept ?: withContext(Dispatchers.IO) {
-                    folder.listFiles { f -> f.name.startsWith(CACHE_PREFIX) }?.forEach { it.delete() }
+                    folder.listFiles { f -> f.name.startsWith(CACHE_PREFIX) && !f.name.startsWith(FrameShelf.PREFIX) }?.forEach { it.delete() }
                     if (onDisk > memory) runCatching { FrameStore(range.first, budget, java.io.File(folder, CACHE_PREFIX + System.nanoTime() + ".bin")) }.getOrNull() else null
                 } ?: FrameStore(range.first, memory)
                 made = built
@@ -1085,14 +1167,18 @@ object PreviewCache {
         rushing = false
     }
 
-    fun clear() {
+    /** Lets go of the frames; what lies on the disk stays there for the next time the project is opened, unless it is to be [forget]ten. */
+    fun clear(forget: Boolean = false) {
         generation++
         stopRequested = false
         memoryStopped = false
         job?.cancel()
         job = null
-        store?.close()
+        store?.close(delete = forget)
         store = null
+        if (forget) shelf?.delete()
+        shelf = null
+        remembered = null
         key = null
         paused = false
         resumable = false

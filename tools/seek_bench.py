@@ -30,24 +30,32 @@ def scene(name, seconds, clips, effects=()):
     return '<scene title="%s" width="1080" height="1080" fps="60" totalTime="%d" bgcolor="#ff000000">%s</scene>' % (name, seconds * 1000, body)
 
 
-def run(work, name, xml, steps, limit):
+def run(work, name, xml, steps, limit, hide=False, stop="steps done", keep_log=False):
     path = work / (name + ".xml")
     path.write_text(xml)
     put(path, name + ".xml")
     adb("shell", "am", "force-stop", PKG)
-    adb("shell", "run-as", PKG, "rm", "-f", "files/worklog.txt")
+    if not keep_log:
+        adb("shell", "run-as", PKG, "rm", "-f", "files/worklog.txt")
     adb("logcat", "-c")
     adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity", "--es", "onboarding", "done", "--es", "xml", "%s/%s.xml" % (DEVICE_DIR, name), "--es", "benchsteps", "'%s'" % steps)
     until = time.time() + limit
     log = ""
-    while time.time() < until and "steps done" not in log and "FATAL EXCEPTION" not in log:
+    while time.time() < until and stop not in log and "FATAL EXCEPTION" not in log:
         time.sleep(3)
         log = adb("logcat", "-d", "-s", "AMBench", "AMProxy", "AndroidRuntime")
+        if hide and "step hide" in log:
+            hide = False
+            adb("shell", "input", "keyevent", "HOME")
+            time.sleep(3)
+            adb("shell", "am", "send-trim-memory", PKG, "BACKGROUND")
+            time.sleep(3)
+            adb("shell", "am", "start", "-n", PKG + "/app.absentmotion.MainActivity")
     for line in log.splitlines():
         if ": " in line and ("AMBench" in line or "AMProxy" in line or "AndroidRuntime" in line):
             print("    " + line[6:18] + " " + line.split(": ", 1)[-1][:220], flush=True)
     for line in adb("shell", "run-as", PKG, "cat", "files/worklog.txt").splitlines():
-        if any(word in line for word in ("played", "prepar", "copy", "copies", "closed at")):
+        if any(word in line for word in ("played", "prepar", "found again", "copy", "copies", "closed at")):
             print("    log: " + line.split("; Project:")[0][:700], flush=True)
 
 
@@ -66,6 +74,14 @@ def main():
     run(work, "plain", scene("plain", LENGTH, {"long.mp4": LENGTH}), "wait 1000, play 2500, " + seeks + ", wait 20000, " + seeks + ", copies 240000, " + seeks, 420)
     print("%s: an effect on all of it, a seek and a sound" % label, flush=True)
     run(work, "effect", scene("effect", 40, {"other.mp4": 40}, ["deepglow"]), "copies 120000, at 5000, wait 15000, at 6000, wait 4000, at 20000, wait 5000, sound, wait 5000, sound, wait 5000, at 5000, wait 1000, play 2000", 240)
+    print("%s: the app is hidden and shown again, then killed and the project opened again" % label, flush=True)
+    xml = scene("again", 40, {"other.mp4": 40}, ["deepglow"])
+    run(work, "again", xml, "wait 20000, hide, wait 20000, wait 8000", 120, hide=True)
+    run(work, "again", xml, "wait 4000, wait 5000", 60, keep_log=True)
+    print("%s: killed while a copy is being made" % label, flush=True)
+    fresh()
+    run(work, "half", scene("half", LENGTH, {"long.mp4": LENGTH}), "wait 200000", 90, stop="part 1")
+    run(work, "half", scene("half", LENGTH, {"long.mp4": LENGTH}), "wait 8000", 60, keep_log=True)
 
 
 if __name__ == "__main__":

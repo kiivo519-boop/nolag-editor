@@ -389,7 +389,7 @@ private fun AutomaticPreview(state: EditorState) {
     val resources by state.engine.mediaRevision.collectAsState()
     val thermal = remember(context) { app.absentmotion.export.ThermalMonitor.of(context) }
     val enabled = state.settings.backgroundPreview
-    LaunchedEffect(enabled) { if (!enabled && PreviewCache.automatic) PreviewCache.clear() }
+    LaunchedEffect(enabled) { if (!enabled && PreviewCache.automatic) PreviewCache.clear(forget = true) }
     LaunchedEffect(state, lifecycle, resources, enabled) {
         if (!enabled) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {

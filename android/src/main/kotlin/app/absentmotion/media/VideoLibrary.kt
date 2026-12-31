@@ -551,7 +551,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             val pts = source.wantedPts(time)
             if (publishedPts == pts && (publishedSharp || !full)) { ready(); return source }
             val seeks = source.seeks
-            val image = source.frame(time, exact || !request.playing, if (exact || !request.playing) 0L else LATE_NS, ::obsolete) ?: (if (exact) source.frame(time, true, ::obsolete) else null) ?: run {
+            val image = source.frame(time, exact || !request.playing, if (exact || !request.playing) 0L else LATE_NS, ::obsolete) ?: (if (exact) source.frame(time, true, obsolete = ::obsolete) else null) ?: run {
                 if (full) return null
                 if (!exact && !obsolete()) {
                     retryAt = System.nanoTime() + RETRY_NS
@@ -662,7 +662,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             if (from < 0) return false
             for (step in from until pts.size) {
                 if (abandoned()) return true
-                val image = source.frame(times[step], exact, abandoned) ?: run {
+                val image = source.frame(times[step], exact, obsolete = abandoned) ?: run {
                     check(!exact) { "Cannot decode datamosh frame ${pts[step]}" }
                     return true
                 }
