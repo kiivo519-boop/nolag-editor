@@ -26,6 +26,41 @@ internal object PlayTrace {
     /** How long the sound took to come, against what the picture was timed by. */
     @Volatile var sound: String? = null
 
+    private var pictures = 0
+    private var latePictures = 0
+    private var firstPictureMs = -1L
+    private var lastPictureNs = 0L
+    private var stillMs = 0L
+    private var beganNs = 0L
+    private val sources = java.util.TreeMap<String, Int>()
+
+    /** Play was pressed: the videos are timed from here, not from the first step of the playhead. */
+    @Synchronized fun pressed(videos: Boolean = true) {
+        beganNs = if (videos) System.nanoTime() else 0L
+        lastPictureNs = beganNs
+        pictures = 0; latePictures = 0; firstPictureMs = -1; stillMs = 0; sources.clear()
+    }
+
+    /** A new picture of a video reached the preview while playing: [late] when it was only on the way to the one that is due. */
+    @Synchronized fun picture(late: Boolean, source: String) {
+        if (beganNs == 0L) return
+        val now = System.nanoTime()
+        if (firstPictureMs < 0) firstPictureMs = (now - beganNs) / 1_000_000 else stillMs = maxOf(stillMs, (now - lastPictureNs) / 1_000_000)
+        lastPictureNs = now
+        pictures++
+        if (late) latePictures++
+        sources[source] = (sources[source] ?: 0) + 1
+    }
+
+    @Synchronized private fun pictures(): String? {
+        if (beganNs == 0L) return null
+        val seconds = (System.nanoTime() - beganNs) / 1e9
+        val text = if (pictures == 0) "no new video picture" else "video pictures $pictures, %.0f a second, first after %d ms, longest wait %d ms, %d late, from %s".format(java.util.Locale.ROOT,
+            pictures / seconds.coerceAtLeast(0.001), firstPictureMs, stillMs, latePictures, sources.entries.joinToString(", ") { "${it.key} x${it.value}" })
+        beganNs = 0L
+        return text
+    }
+
     private val holds = IntArray(4)
     private var held = 0
     private var heldFrame = -1
@@ -83,7 +118,7 @@ internal object PlayTrace {
     fun take(): String {
         val parts = listOfNotNull(
             refresh.take()?.let { "refresh $it" }, turn.take()?.let { "turn $it" }, videos.take()?.let { "videos $it" },
-            seen.takeIf { it > 0 }?.let { "seen $it" }, "late $late, again $again".takeIf { late + again > 0 }, runCatching { decoding?.invoke() }.getOrNull(), stays(), sound, places(),
+            seen.takeIf { it > 0 }?.let { "seen $it" }, "late $late, again $again".takeIf { late + again > 0 }, runCatching { decoding?.invoke() }.getOrNull(), if (fps > 0) pictures() else null, stays(), sound, places(),
         )
         late = 0; again = 0; seen = 0; sound = null
         return if (parts.isEmpty()) "" else " (${parts.joinToString("; ")})"

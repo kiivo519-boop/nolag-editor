@@ -14,6 +14,30 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
+/** Works through a project as a person would: "wait 1500, at 60000, play 2000, sound", each step with what is kept prepared after it. */
+internal suspend fun runSteps(state: EditorState, steps: String) {
+    fun kept() = app.absentmotion.editor.PreviewCache.runs().sumOf { it.last - it.first + 1 }
+    delay(1500)
+    for (step in steps.split(',').map { it.trim().split(' ') }) {
+        val number = step.getOrNull(1)?.toLongOrNull() ?: 0L
+        val before = kept()
+        when (step[0]) {
+            "wait" -> delay(number)
+            "at" -> { app.absentmotion.editor.PreviewCache.interaction(); state.frame = state.scene.frameAt(number.toInt()) }
+            "play" -> { app.absentmotion.editor.PreviewCache.interaction(); state.playing = true; delay(number); state.playing = false; delay(300) }
+            "copies" -> withTimeoutOrNull(number) { delay(500); VideoProxies.progress.first { it.isEmpty() } }
+            "sound" -> state.edit { s ->
+                app.absentmotion.model.Scene(s.node.copy(children = s.node.children + app.absentmotion.model.XmlNode("media", mapOf("uri" to "file:///sound", "type" to "audio/mpeg")) +
+                    app.absentmotion.model.XmlNode("audio", mapOf("id" to "${System.nanoTime()}", "startTime" to "0", "endTime" to "5000", "src" to "file:///sound"))))
+            }
+        }
+        Log.i("AMBench", "step ${step.joinToString(" ")}: at ${state.timeMs} ms, prepared frames $before to ${kept()}, copies in work ${VideoProxies.progress.value.size}")
+    }
+    delay(3000)
+    app.absentmotion.library.WorkLog.flush()
+    Log.i("AMBench", "steps done")
+}
+
 internal suspend fun runBench(activity: Activity, state: EditorState, seconds: Int, proxies: Boolean = false) {
     val thread = HandlerThread("am-bench").apply { start() }
     val kinds = mapOf("ui" to FrameMetrics.TOTAL_DURATION, "uiInput" to FrameMetrics.INPUT_HANDLING_DURATION,

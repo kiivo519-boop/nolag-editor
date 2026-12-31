@@ -395,6 +395,7 @@ internal object TestHooks {
                     val outline = if (knots.isEmpty()) "none" else listOf(knots.minOf { it.x }, knots.minOf { it.y }, knots.maxOf { it.x }, knots.maxOf { it.y }).joinToString(",")
                     Log.i("AMTest", "bounds $id ${box?.joinToString(",") ?: "none"} outline $outline")
                 }
+                intent.getStringExtra("benchsteps")?.let { runSteps(state, it) }
                 intent.getIntExtra("bench", 0).takeIf { it > 0 }?.let { runBench(activity, state, it, intent.getBooleanExtra("proxies", false)) }
                 intent.getStringExtra("gifimport")?.let { importGifForTest(activity, state, it, intent.getIntExtra("gifcancel", 0)) }
             } catch (e: kotlinx.coroutines.CancellationException) {

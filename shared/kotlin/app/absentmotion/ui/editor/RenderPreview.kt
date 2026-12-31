@@ -224,6 +224,7 @@ private fun PlaybackWatch(state: EditorState) {
         // Until the sound is open the playhead stands still; that wait is told apart from frames that are missing.
         val pressed = System.nanoTime()
         val from = state.frame
+        app.absentmotion.editor.PlayTrace.pressed(!app.absentmotion.platform.PlatformFeatures.desktop && state.scene.layers.any { it.kind != "audio" && it.mediaFill?.video == true })
         snapshotFlow { state.frame }.first { it != from }
         val waitedMs = (System.nanoTime() - pressed) / 1e6
         val shown = ShownFrames(state)

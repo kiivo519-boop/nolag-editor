@@ -33,7 +33,7 @@ on:
         description: How many seconds to prepare before playing, one run for each
         default: '0 12 60'
       only:
-        description: Of the pictures' checks, only this one (times, or stacks for both apps side by side)
+        description: Of the pictures' checks, only this one (times, or stacks for both apps side by side); seeks plays a long project from new places instead of the speed stacks
         default: ''
 
 permissions:
@@ -149,6 +149,7 @@ jobs:
         run: |
           set +e +o pipefail
           [ "${{ inputs[matrix.what] }}" = true ] || exit 0
+          [ "${{ inputs.only }} ${{ matrix.what }}" != "seeks shots" ] || exit 0
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sudo apt-get update -q > /dev/null; sudo apt-get install -y -q ffmpeg > /dev/null
@@ -169,6 +170,7 @@ jobs:
           [ ${{ matrix.what }} = speed ] && for name in before after; do
             adb uninstall app.absentmotion > /dev/null || true
             adb install -g out/$name.apk
+            if [ "${{ inputs.only }}" = seeks ]; then python3 tools/seek_bench.py work $name | tee -a results.txt; continue; fi
             python3 tools/heavy_bench.py work --label $name --stacks ${{ inputs.stack }} --fps ${{ inputs.fps }} --waits $([ $name = after ] && echo ${{ inputs.waits }} || echo 0) | tee -a results.txt
           done
           cp work/*.png shots/ || true; touch results.txt

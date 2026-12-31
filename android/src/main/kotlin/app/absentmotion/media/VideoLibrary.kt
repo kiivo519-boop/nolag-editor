@@ -553,6 +553,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                     retryAt = 0L
                     failures = 0
                     ready()
+                    if (!exact && request.playing) app.absentmotion.editor.PlayTrace.picture(false, if (this.source == uri) "original" else "copy")
                     if (!exact && request.playing && source.seeks == seeks) leadMs = (leadMs * 0.8 + (System.nanoTime() - request.born) / 1e6 * 0.2).coerceIn(0.0, MAX_LEAD_MS)
                 }
                 source.takeIf { accepted }
