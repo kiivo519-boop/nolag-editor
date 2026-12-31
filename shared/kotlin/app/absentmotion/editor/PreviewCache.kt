@@ -213,8 +213,9 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
 
 const val HEAVY_SIDE = 480
 
-fun heavyFrameSize(sceneWidth: Int, sceneHeight: Int, fit: Float): Pair<Int, Int> {
-    val (width, height) = cacheFrameSize(sceneWidth, sceneHeight, fit, 1)
+/** The same for every size of the preview on the screen: opening a panel makes that smaller, and the frames must outlive it. */
+fun heavyFrameSize(sceneWidth: Int, sceneHeight: Int): Pair<Int, Int> {
+    val (width, height) = cacheFrameSize(sceneWidth, sceneHeight, 0f, 1)
     val scale = minOf(1f, HEAVY_SIDE.toFloat() / minOf(width, height).coerceAtLeast(1))
     return maxOf(1, (width * scale).roundToInt()) to maxOf(1, (height * scale).roundToInt())
 }
@@ -228,10 +229,11 @@ const val HEAVY_STRIDE = 3
  * of its rate: only good where drawing is slower than that. A stretch that is quick to draw is only sampled, unless [all] frames
  * are wanted.
  */
-internal class HeavyFrames(last: Int, at: Int, fps: Int, private val all: Boolean = false, private val sparse: Boolean = false) {
+internal class HeavyFrames(last: Int, at: Int, fps: Int, private val all: Boolean = false, private val sparse: Boolean = false, easy: Boolean = false) {
     private val end = last.coerceAtLeast(0)
     private val from = at.coerceIn(0, end)
-    private val limitMs = (250.0 / fps.coerceAtLeast(1)).coerceAtMost(8.0)
+    /** With [easy] the project has just played live at its own rate, so only what is clearly slower than that is prepared. */
+    private val limitMs = if (easy) (600.0 / fps.coerceAtLeast(1)).coerceAtMost(16.0) else (250.0 / fps.coerceAtLeast(1)).coerceAtMost(8.0)
     private val state = ByteArray(end + 1)
     private var settled = 0
     private var filling = false
@@ -551,6 +553,11 @@ object PreviewCache {
     var lastDrawn = 0
         private set
     private var saidWaiting = false
+    private var saidCopies = false
+
+    /** The last round did nothing because something else has to be ready first; asking again later is no failure. */
+    var waits = false
+        private set
 
     fun rush() {
         light.clear()
@@ -610,6 +617,26 @@ object PreviewCache {
 
     private val light = java.util.BitSet()
     private var preparedCell = 0f
+
+    /** Some kept frame shows the checkerboard behind the project; only then does the size of its squares matter. */
+    @Volatile private var checkered = false
+
+    private fun resourcesOf(scene: Scene, revision: Long): Long {
+        val known = resourced
+        if (known != null && known.first === scene.node) return if (known.second) revision else 0L
+        return (scene.resourceRanges().isNotEmpty()).also { resourced = scene.node to it }.let { if (it) revision else 0L }
+    }
+    @Volatile private var resourced: Pair<app.absentmotion.model.XmlNode, Boolean>? = null
+
+    /** What makes the kept frames useless, or null while they can be used on. */
+    private fun outdated(previous: CacheKey?, next: CacheKey, width: Int, height: Int, cell: Float): String? = when {
+        !automatic || previous == null -> ""
+        previous.projectId != next.projectId || previous.group != next.group -> "another project or group"
+        previous.copy(scene = next.scene, resources = next.resources) != next -> "the settings of the preview"
+        player?.width != width || player?.height != height -> "the size"
+        checkered && abs(preparedCell - cell) > 0.5f -> "the checkerboard"
+        else -> null
+    }
     private var slowUntilNs = 0L
     @Volatile private var interactionNs = 0L
     fun interaction() { interactionNs = System.nanoTime() }
@@ -618,11 +645,17 @@ object PreviewCache {
 
     suspend fun follow(next: CacheKey) {
         val previous = key ?: return
-        if (!automatic || phase == Phase.Rendering || previous.scene == next.scene || previous.copy(scene = next.scene) != next) return
-        val dirty = withContext(Dispatchers.Default) { previewDirtyRanges(previous.scene, next.scene) }
+        if (!automatic || phase == Phase.Rendering || previous == next || previous.copy(scene = next.scene, resources = next.resources) != next) return
+        val dirty = withContext(Dispatchers.Default) {
+            (if (previous.scene == next.scene) emptyList() else previewDirtyRanges(previous.scene, next.scene)) +
+                // A font or picture that came in later shows only where it is used.
+                if (previous.resources == next.resources) emptyList() else next.scene.resourceRanges()
+        }
         currentCoroutineContext().ensureActive()
         if (key !== previous) return
+        val before = store?.count ?: 0
         store?.removeWhere { frame -> dirty.any { frame in it } || frame > next.scene.lastFrame }
+        (before - (store?.count ?: 0)).let { if (it > 0) WorkLog.add("prepared frames: $it of $before outdated by a change${if (previous.resources != next.resources) " of a font or picture" else ""}") }
         dirty.forEach { light.clear(it.first.coerceAtLeast(0), it.last.coerceAtLeast(0) + 1) }
         if (dirty.isNotEmpty()) player?.drop()
         key = next
@@ -631,16 +664,19 @@ object PreviewCache {
 
     suspend fun prepare(state: EditorState, context: Context, accept: () -> Boolean) {
         unfinished = false
+        waits = false
         lastDrawn = 0
         if (!accept() || phase == Phase.Rendering || fit <= 0f || !state.settings.backgroundPreview) return
         val next = keyOf(state)
         val at = state.frame
         val cell = checkerCell
         val raw = PlatformFeatures.desktop
-        val (width, height) = if (raw) cacheFrameSize(next.scene.width, next.scene.height, fit, next.divisor) else heavyFrameSize(next.scene.width, next.scene.height, fit)
+        val (width, height) = if (raw) cacheFrameSize(next.scene.width, next.scene.height, fit, next.divisor) else heavyFrameSize(next.scene.width, next.scene.height)
         val previous = key
-        if (!automatic || previous == null || previous.copy(scene = next.scene) != next || player?.width != width || player?.height != height || preparedCell != cell) {
+        val why = outdated(previous, next, width, height, cell)
+        if (why != null) {
             if (!automatic && previous == next && phase == Phase.Ready) return
+            store?.count?.let { if (it > 0 && why.isNotEmpty()) WorkLog.add("prepared frames: all $it dropped, $why changed") }
             clear()
             val manager = context.applicationContext.getSystemService(ActivityManager::class.java)
             val budget = if (raw) rawStoreBudget(Runtime.getRuntime().maxMemory(), ActivityManager.MemoryInfo().also { manager?.getMemoryInfo(it) }.totalMem)
@@ -649,11 +685,14 @@ object PreviewCache {
             player = FramePlayer(store!!, width, height)
             automatic = true
             preparedCell = cell
-        } else follow(next)
+        } else {
+            follow(next)
+            if (!checkered) preparedCell = cell
+        }
         key = next
         phase = Phase.Ready
         val mine = generation
-        fun current() = generation == mine && accept() && key == next && state.engine.mediaRevision.value == next.resources
+        fun current() = generation == mine && accept() && key == next && resourcesOf(next.scene, state.engine.mediaRevision.value) == next.resources
         if (!current() || System.nanoTime() < slowUntilNs) return
         val built = store ?: return
         if (!raw) {
@@ -685,7 +724,7 @@ object PreviewCache {
                 index++
                 currentCoroutineContext().ensureActive()
                 if (!current()) return
-                val stored = withContext(Dispatchers.Default) { if (encoder == null) pixels.also { flattenOnChecker(it, width, height, cell) } else encoder.encode(pixels, cell, true) } ?: return
+                val stored = withContext(Dispatchers.Default) { if (encoder == null) pixels.also { if (flattenOnChecker(it, width, height, cell)) checkered = true } else encoder.encode(pixels, cell, true) } ?: return
                 if (!current()) return
                 while (!built.put(frame, stored)) if (!built.evictFarther(at, frame)) { revise(force = true); return }
                 revise()
@@ -718,9 +757,10 @@ object PreviewCache {
     }
 
     private suspend fun prepareHeavy(state: EditorState, next: CacheKey, at: Int, width: Int, height: Int, cell: Float, built: FrameStore, current: () -> Boolean) {
+        val costly = if (rushing) null else withContext(Dispatchers.Default) { next.scene.costlyFrames() }
         // What earlier rounds made counts from the start, or the percentage would fall back after every touch.
-        fun planned() = HeavyFrames(next.scene.lastFrame, at, next.scene.fps, rushing, sparse).also {
-            for (frame in 0..next.scene.lastFrame) if (frame in built) it.done(frame, true) else if (light[frame]) it.done(frame, false)
+        fun planned() = HeavyFrames(next.scene.lastFrame, at, next.scene.fps, rushing, sparse, smooth != null && smooth == next.projectId).also {
+            for (frame in 0..next.scene.lastFrame) if (frame in built) it.done(frame, true) else if (light[frame] || costly?.get(frame) == false) it.done(frame, false)
         }
         var plan = planned()
         fun toDraw(): Int? {
@@ -730,6 +770,14 @@ object PreviewCache {
             }
         }
         if (toDraw() == null) { prepared = true; unfinished = false; return }
+        // The light copies of its videos first: reading the originals takes several times longer, and the preview needs them at once.
+        if (!rushing && VideoProxies.urgent) {
+            if (!saidCopies) WorkLog.add("preparing waits until the light copies of this project's videos are made")
+            saidCopies = true
+            waits = true
+            return
+        }
+        saidCopies = false
         prepared = false
         val encoders = try { arrayOf(Encoder(width, height), Encoder(width, height)) } catch (_: OutOfMemoryError) {
             slowUntilNs = System.nanoTime() + 30_000_000_000L
@@ -790,7 +838,11 @@ object PreviewCache {
                             val encoder = encoders[heavyFrames and 1]
                             pending = frame to async(Dispatchers.Default) { encoder.encode(pixels, cell) }
                         } else {
-                            if (key == next) light.set(frame)
+                            if (key == next) {
+                                light.set(frame)
+                                // What lies between two quick frames counts with them, also in the next round.
+                                for (k in 2..HEAVY_STRIDE) if (frame >= k && light[frame - k] && (1 until k).none { frame - it in built }) { light.set(frame - k, frame); break }
+                            }
                             if (++lightRow >= 20) VideoProxies.preparing = false
                         }
                         plan.done(frame, heavy)
@@ -848,7 +900,7 @@ object PreviewCache {
     }
 
     fun keyOf(state: EditorState, resources: Long = state.engine.mediaRevision.value) =
-        CacheKey(state.projectId, state.scene, state.settings.previewQuality.divisor, state.settings.emojiCacheKey, resources, state.settings.fullMotionBlur, state.groupPath, state.settings.useProxies)
+        CacheKey(state.projectId, state.scene, state.settings.previewQuality.divisor, state.settings.emojiCacheKey, resourcesOf(state.scene, resources), state.settings.fullMotionBlur, state.groupPath, state.settings.useProxies)
 
     fun render(state: EditorState, context: Context, scope: CoroutineScope) {
         if (phase == Phase.Rendering) return
@@ -910,7 +962,7 @@ object PreviewCache {
                 val per = built.count.coerceAtLeast(1)
                 Log.i(TAG, "render %s frames=%d of %d size=%dx%d bytes=%d avg=%d budget=%d ms=%.0f perFrame=%.1f still=%.1f encode=%.1f".format(
                     outcome, built.count, range.count(), width, height, built.bytes, built.bytes / per, budget, ms, ms / per, stillNs / 1e6 / per, encodeNs / 1e6 / per))
-                finish(app, next.copy(resources = resources), built, width, height, outcome, scene.lastFrame, scene.fps)
+                finish(app, next.copy(resources = resourcesOf(scene, resources)), built, width, height, outcome, scene.lastFrame, scene.fps)
             } finally {
                 if (building === made) building = null
             made?.let { if (store !== it) it.close() }
@@ -924,7 +976,7 @@ object PreviewCache {
         private val out = ByteArrayOutputStream(width * height / 4)
 
         fun encode(pixels: ByteArray, cell: Float, lossless: Boolean = false): ByteArray? {
-            flattenOnChecker(pixels, width, height, cell)
+            if (flattenOnChecker(pixels, width, height, cell)) checkered = true
             bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(pixels))
             out.reset()
             return if (bitmap.compress(if (lossless) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, QUALITY, out)) out.toByteArray() else null
@@ -1052,6 +1104,7 @@ object PreviewCache {
         sparse = false
         livePace = null
         light.clear()
+        checkered = false
         slowUntilNs = 0L
         revise(force = true)
     }
@@ -1063,7 +1116,9 @@ object PreviewCache {
                 cancel()
                 Log.i(TAG, "rendering stopped early at trim level $level")
             }
-            if (level == RUNNING_CRITICAL && automatic) {
+            // Frames on the disk take no memory: only the few unpacked ones go.
+            if (level == RUNNING_CRITICAL && automatic && store?.onDisk == true) player?.drop()
+            else if (level == RUNNING_CRITICAL && automatic) {
                 generation++
                 store?.removeWhere { true }
                 player?.drop()
@@ -1077,6 +1132,7 @@ object PreviewCache {
             return
         }
         if (phase == Phase.Empty) return
+        if (phase == Phase.Ready && automatic && store?.onDisk == true) { player?.drop(); return }
         remove()
         Log.i(TAG, "cache freed at trim level $level")
     }

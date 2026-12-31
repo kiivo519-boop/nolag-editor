@@ -91,9 +91,16 @@ internal fun LongArray.keptFrom(wanted: Long, count: Int): Long =
 internal fun codecBusy(e: Throwable): Boolean = e is MediaCodec.CodecException &&
     (e.isTransient || e.errorCode == MediaCodec.CodecException.ERROR_INSUFFICIENT_RESOURCE || e.errorCode == MediaCodec.CodecException.ERROR_RECLAIMED)
 
-internal class VideoDecoder(private val context: Context, private val uri: String) : Closeable {
-    private val extractor = openDemuxer(context, Uri.parse(openableUri(uri)), "video/")
-    private var ffamp = MediaBackend.ffamp(context, Uri.parse(openableUri(uri)), "video/")
+/** A file that holds only a part of a video, read with the times of the whole one. */
+private class LaterDemuxer(private val part: Demuxer, private val startUs: Long) : Demuxer by part {
+    override val sampleTime: Long get() = part.sampleTime.let { if (it < 0) it else it + startUs }
+    override fun seekTo(timeUs: Long, mode: Int) = part.seekTo((timeUs - startUs).coerceAtLeast(0), mode)
+}
+
+/** [startUs] is where in the whole video the file begins, when it is a part of it. */
+internal class VideoDecoder(private val context: Context, private val uri: String, private val startUs: Long = 0L) : Closeable {
+    private val extractor = openDemuxer(context, Uri.parse(openableUri(uri)), "video/").let { if (startUs == 0L) it else LaterDemuxer(it, startUs) }
+    private var ffamp = if (startUs == 0L) MediaBackend.ffamp(context, Uri.parse(openableUri(uri)), "video/") else null
     private var soft: DesktopFrameInput? = null
     private var codec: MediaCodec? = null
     private var frames: DecodedFrames? = null
@@ -120,6 +127,10 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
         private set
     var seeks = 0
         private set
+    /** The picture given last is an earlier one than asked for, on the way there. */
+    var late = false
+        private set
+    private var shownFrom = Long.MIN_VALUE
 
     init {
         try {
@@ -127,7 +138,7 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
             format = extractor.getTrackFormat(track)
             readColor(format)
             extractor.selectTrack(track)
-            timestamps = VideoSources.timestamps(context, uri)
+            timestamps = VideoSources.timestamps(context, uri).let { own -> if (startUs == 0L) own else LongArray(own.size) { own[it] + startUs } }
             extractor.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val width = format.getInteger(MediaFormat.KEY_WIDTH)
             val height = format.getInteger(MediaFormat.KEY_HEIGHT)
@@ -141,7 +152,7 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
     }
 
     private fun rescued(failed: Exception): DesktopFrameInput? {
-        val readers = MediaBackend.rescue ?: return null
+        val readers = MediaBackend.rescue?.takeIf { startUs == 0L } ?: return null
         val found = runCatching { readers.softFrames(context, uri, rescue = true) }.getOrNull() ?: return null
         Log.w("AMVideo", "the system decoder failed on $uri, FFamp decodes it: $failed")
         runCatching { codec?.release() }
@@ -153,13 +164,15 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
 
     fun wantedPts(timeUs: Long): Long = timestamps.ptsAt(timeUs)
 
-    fun frame(timeUs: Long, exact: Boolean, obsolete: () -> Boolean): DecodedFrame? {
+    /** With [lateNs] a playing preview that has waited so long gets the picture reached by then and catches up in steps, rather than standing still. */
+    fun frame(timeUs: Long, exact: Boolean, lateNs: Long = 0L, obsolete: () -> Boolean): DecodedFrame? {
         val wanted = wantedPts(timeUs)
+        late = false
         if (wanted == currentPts) return current
         soft?.let { return softFrame(it, wanted, exact, obsolete) }
         val decoder = codec ?: return current
         if (behind.any { it.first == wanted }) return takeBehind(wanted, wanted)
-        return systemOrFfamp({ decoded(decoder, wanted, exact, obsolete) }, ::rescued) { softFrame(it, wanted, exact, obsolete) }
+        return systemOrFfamp({ decoded(decoder, wanted, exact, if (exact || lateNs <= 0) Long.MAX_VALUE else System.nanoTime() + lateNs, obsolete) }, ::rescued) { softFrame(it, wanted, exact, obsolete) }
     }
 
     private fun takeBehind(pts: Long, shownAs: Long): DecodedFrame? {
@@ -183,7 +196,7 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
         }
     }
 
-    private fun decoded(decoder: MediaCodec, wanted: Long, exact: Boolean, obsolete: () -> Boolean): DecodedFrame? {
+    private fun decoded(decoder: MediaCodec, wanted: Long, exact: Boolean, lateAt: Long, obsolete: () -> Boolean): DecodedFrame? {
         val at = if (skipped) decodedTo else currentPts
         if (!positioned || (if (skipped) wanted <= at else wanted < at) || outputEnded || wanted - at > 1_000_000 && !goesOn(wanted)) reposition(decoder, wanted)
         val keepFrom = if (exact && wanted < currentPts) timestamps.keptFrom(wanted, behindCount) else Long.MAX_VALUE
@@ -192,20 +205,21 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
         var heldPts = 0L
         try {
             while (!outputEnded && !obsolete() && System.nanoTime() < deadline) {
-                if (!inputEnded) {
+                // As far as [wanted] the decoder gets all it takes: fed one by one it would work through a long way with half its strength.
+                while (!inputEnded) {
                     val index = decoder.dequeueInputBuffer(0)
-                    if (index >= 0) {
-                        val size = extractor.readSampleData(decoder.getInputBuffer(index)!!, 0)
-                        if (size < 0) {
-                            decoder.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputEnded = true
-                        } else {
-                            fedPts = extractor.sampleTime
-                            decoder.queueInputBuffer(index, 0, size, fedPts, 0)
-                            extractor.advance()
-                        }
-                        queued = true
+                    if (index < 0) break
+                    val size = extractor.readSampleData(decoder.getInputBuffer(index)!!, 0)
+                    if (size < 0) {
+                        decoder.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputEnded = true
+                    } else {
+                        fedPts = extractor.sampleTime
+                        decoder.queueInputBuffer(index, 0, size, fedPts, 0)
+                        extractor.advance()
                     }
+                    queued = true
+                    if (fedPts >= wanted) break
                 }
                 val index = decoder.dequeueOutputBuffer(info, 5_000)
                 if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
@@ -222,6 +236,10 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
                 } else if (info.presentationTimeUs < wanted && !outputEnded) {
                     if (held >= 0) decoder.releaseOutputBuffer(held, false)
                     held = -1
+                    if (info.presentationTimeUs >= shownFrom && System.nanoTime() >= lateAt) {
+                        late = true
+                        return show(decoder, index, info.presentationTimeUs, wanted, exact)
+                    }
                     if (info.presentationTimeUs >= keepFrom) keepBehind(decoder, index, info.presentationTimeUs)
                     else { held = index; heldPts = info.presentationTimeUs }
                 } else {
@@ -279,6 +297,7 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
         inputEnded = false; outputEnded = false; queued = false; positioned = true; skipped = false
         decodedTo = extractor.sampleTime - 1
         fedPts = Long.MIN_VALUE
+        shownFrom = wanted
         seeks++
     }
 

@@ -114,11 +114,17 @@ class PreviewCacheTest {
         assertEquals((100..161).toSet(), around)
     }
 
+    @Test fun aProjectThatJustPlayedAtItsRateIsOnlyPreparedWhereItIsClearlySlower() {
+        assertEquals(true, HeavyFrames(99, 0, 60).heavy(7.0))
+        assertEquals(false, HeavyFrames(99, 0, 60, easy = true).heavy(7.0))
+        assertEquals(true, HeavyFrames(99, 0, 60, easy = true).heavy(25.0))
+    }
+
     @Test fun preparedFramesAreFourHundredEightyLinesAtMost() {
-        assertEquals(480 to 853, heavyFrameSize(1080, 1920, 1f))
-        assertEquals(853 to 480, heavyFrameSize(1920, 1080, 1f))
-        assertEquals(360 to 640, heavyFrameSize(1080, 1920, 1f / 3))
-        assertEquals(480 to 480, heavyFrameSize(1080, 1080, 0.6f))
+        assertEquals(480 to 853, heavyFrameSize(1080, 1920))
+        assertEquals(853 to 480, heavyFrameSize(1920, 1080))
+        assertEquals(480 to 480, heavyFrameSize(1080, 1080))
+        assertEquals(320 to 240, heavyFrameSize(320, 240))
     }
 
     @Test fun theDiskStoreUsesFreedRoomAgain() {

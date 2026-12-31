@@ -143,6 +143,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                 if (proxiesFor !== request.scene.node || proxySettings != VideoProxies.settings.value) {
                     proxiesFor = request.scene.node
                     proxySettings = VideoProxies.settings.value
+                    VideoProxies.wish(request.scene.shownStretches())
                     request.scene.backwardVideoUris().forEach { VideoProxies.requestBackward(context, it) }
                     request.scene.videoUris().forEach { VideoProxies.request(context, it) }
                 }
@@ -152,6 +153,11 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         }
     }
 
+    init {
+        // A light copy that came in is taken up while the preview stands still, so that the next play begins with it.
+        scope.launch { VideoProxies.revision.collect { if (latest?.playing == false && !paused && !background) latest?.let { requests.trySend(it) } } }
+    }
+
     private var proxiesFor: Any? = null
     private var proxySettings = -1
 
@@ -159,9 +165,18 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         if (closed) return
         val next = Request(scene, timeMs, playing, warm = true)
         if (latest == next) return
+        if (!playing && latest?.timeMs != timeMs) VideoProxies.moved()
         latest = next
         if (!paused && !background) requests.trySend(next)
     }
+
+    /** How far the pictures on the screen lie behind [timeMs] while playing; still ones and the first picture of a cut count as on time once they are there. */
+    fun behindMs(scene: Scene, timeMs: Int): Int = scene.videoSamples(timeMs, true, warm = false).maxOfOrNull { sample ->
+        val uri = sample.layer.mediaFill?.uri
+        if (uri == null || sessions[sample.layer.id]?.failed == true) 0
+        else installed[sample.layer.id]?.let { if (it.scene != scene || it.uri != uri) Int.MAX_VALUE else (timeMs - it.timeMs.toLong()).coerceIn(0, Int.MAX_VALUE.toLong()).toInt() } ?: Int.MAX_VALUE
+    } ?: 0
+
 
     @Volatile private var shown: Pair<Request, List<VideoSample>>? = null
 
@@ -339,6 +354,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         const val SHARP_KEEP_MS = 1500L
         const val MAX_SPARE_DECODERS = 4
         const val SLOW_READ_MS = 200L
+        const val LATE_NS = 80_000_000L
     }
 
     private inner class Session(val id: Long, val uri: String) {
@@ -353,6 +369,8 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         private var proxy: String? = null
         private var exactCopy: String? = null
         private var proxyRevision = -1
+        private var parts: List<LightPart> = emptyList()
+        private var sourceIs = ""
         val generation = engine.generation
         val version = fileVersion(context.contentResolver, Uri.parse(uri))
         @Volatile private var retryAt = 0L
@@ -392,7 +410,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                     }
                     try {
                         decode(request, layer, exact = false)
-                        if (!request.playing && proxy != null && !publishedSharp) {
+                        if (!request.playing && source != null && source != uri && !publishedSharp) {
                             sharpJob?.cancel()
                             sharpJob = scope.launch {
                                 delay(SHARP_AFTER_MS)
@@ -504,18 +522,25 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             if (light && proxyRevision != VideoProxies.revision.value) {
                 proxyRevision = VideoProxies.revision.value
                 proxy = VideoProxies.ready(context, uri, version)
+                parts = if (proxy != null) emptyList() else VideoProxies.parts(context, uri, version)
             }
-            val wanted = if (light) proxy ?: uri else exactCopy ?: uri
-            if (full && wanted == uri) return null
-            if (request.playing) { sharp?.close(); sharp = null }
-            if (!full && this.source != wanted) { decoder?.close(); decoder = null; publishedPts = null; publishedMix = null; publishedMosh = null; publishedSharp = false }
-            val source = if (full) sharp ?: VideoDecoder(context, uri).also { sharp = it } else decoder ?: open(wanted).also { decoder = it }
-            fun ready() {
+            val ahead = if (request.playing) leadMs * (sample.track.timeAt(request.timeMs.toDouble(), false)?.rate ?: 1.0) else 0.0
+            val time = layer.videoTimeUs(minOf(sample.timeMs + ahead, maxOf(sample.timeMs, layer.endTime - 1.0)).toInt(), sample.scene)
+            if (!exact) VideoProxies.near(uri, time)
+            val plan = layer.moshPlan(sample.timeMs, sample.scene)
+            // An effect that needs earlier pictures too would have to look for them in other parts.
+            val part = if (light && !full && parts.isNotEmpty() && plan == null && layer.feedbackTrail(sample.timeMs, sample.scene, exact || request.playing) == null) parts.firstOrNull { time in it } else null
+            val wanted = part?.uri ?: if (light) proxy ?: uri else exactCopy ?: uri
+            if (full && this.source == uri) return null
+            if (request.playing) { letGo(sharp); sharp = null }
+            if (!full && this.source != wanted) { if (exact) decoder?.close() else letGo(decoder); decoder = null; publishedPts = null; publishedMix = null; publishedMosh = null; publishedSharp = false }
+            val source = if (full) sharp ?: VideoDecoder(context, uri).also { sharp = it } else decoder ?: open(wanted, part).also { decoder = it }
+            fun ready(late: Boolean = false) {
                 if (exact) return
-                installed[id] = PreviewVideoStamp(request.scene, request.timeMs, request.playing, uri)
+                // A picture shown on the way to the right one keeps the moment of the last right one.
+                installed[id] = PreviewVideoStamp(request.scene, if (late) installed[id]?.timeMs ?: Int.MIN_VALUE else request.timeMs, request.playing, uri)
                 if (!obsolete()) engine.videoFrameReady()
             }
-            val plan = layer.moshPlan(sample.timeMs, sample.scene)
             if (full && plan != null) return null
             if (plan != null && moshed(source, sample, plan, exact, ::abandoned)) {
                 if (publishedMosh == null) return null
@@ -523,12 +548,10 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                 return source
             }
             if (exact && request.smoothing.active && mixed(source, request, sample)) return source
-            val ahead = if (request.playing) leadMs * (sample.track.timeAt(request.timeMs.toDouble(), false)?.rate ?: 1.0) else 0.0
-            val time = layer.videoTimeUs(minOf(sample.timeMs + ahead, maxOf(sample.timeMs, layer.endTime - 1.0)).toInt(), sample.scene)
             val pts = source.wantedPts(time)
             if (publishedPts == pts && (publishedSharp || !full)) { ready(); return source }
             val seeks = source.seeks
-            val image = source.frame(time, exact || !request.playing, ::obsolete) ?: (if (exact) source.frame(time, true, ::obsolete) else null) ?: run {
+            val image = source.frame(time, exact || !request.playing, if (exact || !request.playing) 0L else LATE_NS, ::obsolete) ?: (if (exact) source.frame(time, true, ::obsolete) else null) ?: run {
                 if (full) return null
                 if (!exact && !obsolete()) {
                     retryAt = System.nanoTime() + RETRY_NS
@@ -545,32 +568,41 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                 val accepted = engine.setVideoPicture(uri, buffer, id, exact, source.colorStandard, source.colorRange, image.cropRect) { !obsolete() }
                 if (exact) exportCheck(accepted) { txt(R.string.media_error_import_frame, source.timestamps.frameNumber(pts), uri) }
                 if (accepted) {
-                    publishedPts = pts
+                    val late = source.late
+                    publishedPts = if (late) null else pts
                     publishedSharp = full
                     publishedMix = null
                     publishedMosh = null
                     held.clear()
                     retryAt = 0L
                     failures = 0
-                    ready()
-                    if (!exact && request.playing) app.absentmotion.editor.PlayTrace.picture(false, if (this.source == uri) "original" else "copy")
-                    if (!exact && request.playing && source.seeks == seeks) leadMs = (leadMs * 0.8 + (System.nanoTime() - request.born) / 1e6 * 0.2).coerceIn(0.0, MAX_LEAD_MS)
+                    ready(late)
+                    if (!exact && request.playing) app.absentmotion.editor.PlayTrace.picture(late, sourceIs)
+                    if (!exact && request.playing && source.seeks == seeks && !late) leadMs = (leadMs * 0.8 + (System.nanoTime() - request.born) / 1e6 * 0.2).coerceIn(0.0, MAX_LEAD_MS)
                 }
                 source.takeIf { accepted }
             }
         }
 
-        private fun open(wanted: String): VideoDecoder {
+        /** Closing a decoder takes some phones a tenth of a second, which the first pictures of a play need not wait for. */
+        private fun letGo(old: VideoDecoder?) {
+            if (old != null) kotlin.concurrent.thread(name = "am-video-close") { runCatching { old.close() } }
+        }
+
+        private fun open(wanted: String, part: LightPart?): VideoDecoder {
+            sourceIs = if (part != null) "part" else if (wanted == uri) "original" else "copy"
             takeSpareDecoder(wanted, version, generation)?.let {
                 source = wanted
                 return it
             }
             return try {
-                VideoDecoder(context, wanted).also { source = wanted }
+                VideoDecoder(context, wanted, part?.startUs ?: 0L).also { source = wanted }
             } catch (e: Exception) {
                 if (wanted == uri) throw e
                 Log.w("AMVideo", "Cannot open the preview copy of $uri, using the original", e)
                 proxy = null
+                parts = emptyList()
+                sourceIs = "original"
                 takeSpareDecoder(uri, version, generation)?.let {
                     source = uri
                     return it

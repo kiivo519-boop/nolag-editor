@@ -840,7 +840,8 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     if (RenderStats.recording) RenderStats.add(lastRenderMs, v.timeMs)
                     renders++
                     watchMemory()
-                    if (v.timeMs != lastMoment) { lastMoment = v.timeMs; moments++; app.absentmotion.editor.PlayTrace.step(v.timeMs) }
+                    // While the videos lie behind, a moved playhead is no new picture: only what the user can see counts.
+                    if (v.timeMs != lastMoment && (!playing || (mediaScene?.let { videos?.behindMs(it, v.timeMs) } ?: 0) <= BEHIND_MS)) { lastMoment = v.timeMs; moments++; app.absentmotion.editor.PlayTrace.step(v.timeMs) }
                     if (presentedTo.value !== surface) presentedTo.value = surface
                     if (exact) renderedView.value = RenderedView(shownSerial, v.timeMs)
                 }
@@ -1186,6 +1187,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
 private val instances = java.util.concurrent.atomic.AtomicLong()
 
 private const val GPU_RETRY_MS = 1000L
+private const val BEHIND_MS = 100
 private const val MEMORY_AGAIN_MS = 30_000L
 private const val SURVIVE_MS = 8000L
 private const val GOOD_FRAMES = 3

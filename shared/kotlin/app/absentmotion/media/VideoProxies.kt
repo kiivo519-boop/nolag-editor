@@ -130,6 +130,12 @@ object VideoProxies {
     private val evicted = HashSet<String>()
     private val open = java.util.concurrent.ConcurrentHashMap<Any, Set<String>>()
     private val copying = HashSet<String>()
+    private val wishes = java.util.concurrent.ConcurrentHashMap<String, Wish>()
+    /** Videos of which every part that the open project shows is made. */
+    private val served = HashSet<String>()
+
+    /** Another video is needed more; this one goes on after it with what it has. */
+    private class Later : Exception()
 
     internal fun copying(uri: String, on: Boolean) { synchronized(stateLock) { if (on) copying += uri else copying -= uri } }
     private val making = MutableStateFlow<Map<String, Float>>(emptyMap())
@@ -171,6 +177,39 @@ object VideoProxies {
         else if (System.nanoTime() - lateSince > LATE_NS) lateNow = true
     }
 
+    /** What the open project shows of its videos. */
+    internal fun wish(shown: Map<String, List<LongRange>>) {
+        for (uri in wishes.keys.toList()) if (uri !in shown) wishes.remove(uri)
+        for ((uri, stretches) in shown) {
+            val old = wishes[uri]
+            if (old != null && old.shown == stretches) continue
+            wishes[uri] = Wish(stretches).also { it.nearUs = old?.nearUs ?: -1L }
+            synchronized(stateLock) { served -= uri }
+        }
+    }
+
+    internal fun near(uri: String, timeUs: Long) { wishes[uri]?.nearUs = timeUs }
+
+    @Volatile private var movedAt = 0L
+
+    /** The playhead was moved by hand: for a moment the video chip belongs to the preview alone. */
+    internal fun moved() { movedAt = System.nanoTime() }
+
+    private fun inOpenProject(uri: String) = open.values.any { uri in it }
+
+    /** The open project still plays originals for which light copies are on the way. */
+    internal val urgent: Boolean get() = !paused && synchronized(stateLock) { queued.keys.any { it !in served && inOpenProject(it) } }
+
+    /** Copies for a project that was closed step aside for the videos of the one that is open. */
+    private fun outranked(uri: String): Boolean = synchronized(stateLock) {
+        uri !in forced && !inOpenProject(uri) && queued.keys.any { it != uri && (it in forced || inOpenProject(it)) }
+    }
+
+    /** Whether a video of the open project whose own parts are all made lets another one go first. */
+    private fun givesWay(uri: String): Boolean = synchronized(stateLock) {
+        uri !in forced && queued.keys.any { it != uri && (it in forced || it !in served && inOpenProject(it)) }
+    }
+
     /** Heavy preview frames are being drawn; making copies waits for them as it does for playing. */
     @Volatile internal var preparing = false
 
@@ -208,6 +247,12 @@ object VideoProxies {
         if (!file.isFile) return null
         file.setLastModified(System.currentTimeMillis())
         return Uri.fromFile(file).toString()
+    }
+
+    /** The parts of an unfinished copy that can be shown already. */
+    internal fun parts(context: Context, uri: String, version: String?): List<LightPart> {
+        if (PlatformFeatures.desktop || synchronized(stateLock) { clearing > 0 || uri in removing } || !used(context)) return emptyList()
+        return CopyParts.read(dir(context), ProxyRules.key(uri, version, shortSide(context)) ?: return emptyList())
     }
 
     fun has(context: Context, uri: String): Boolean =
@@ -280,7 +325,7 @@ object VideoProxies {
                 val key = ProxyRules.key(uri, version) ?: return@launch
                 val folder = dir(app).apply { mkdirs() }
                 File(folder, "$key.off").writeText("")
-                ProxyRules.SHORT_SIDES.forEach { side -> ProxyRules.key(uri, version, side)?.let { gone(File(folder, "$it.mp4")) } }
+                ProxyRules.SHORT_SIDES.forEach { side -> ProxyRules.key(uri, version, side)?.let { gone(File(folder, "$it.mp4")); CopyParts.read(folder, it).forEach { part -> gone(part.file) } } }
                 synchronized(stateLock) { settled += uri }
             } finally {
                 synchronized(stateLock) { removing -= uri }
@@ -294,15 +339,18 @@ object VideoProxies {
         val started = generation
         if (uri in queued || uri in removing) return
         var ran = false
+        var again = false
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val self = coroutineContext.job
-            while (synchronized(stateLock) { uri !in forced && queued.keys.any { it != uri && it in forced } }) yield()
+            while (synchronized(stateLock) { uri !in forced && queued.keys.any { it != uri && it in forced } } || outranked(uri)) yield()
             val force = synchronized(stateLock) { uri in forced }
             ran = force
             try {
                 prepare(app, uri, force, started) {
                     synchronized(stateLock) { started != generation || paused || self.isCancelled || uri in removing } || !force && !enabled(app)
                 }
+            } catch (_: Later) {
+                again = true
             } catch (e: Exception) {
                 synchronized(stateLock) { forced -= uri }
                 retryAt[uri] = System.nanoTime() + ProxyRules.RETRY_NS
@@ -321,11 +369,11 @@ object VideoProxies {
         job.invokeOnCompletion {
             val restart = synchronized(stateLock) {
                 if (queued[uri] === job) queued.remove(uri)
-                !ran && uri in forced && uri !in removing && !paused && started == generation
+                (again || !ran && uri in forced) && uri !in removing && !paused && started == generation
             }
             making.update { it - uri }
             if (restart) synchronized(stateLock) {
-                if (uri in forced && uri !in removing && !paused && started == generation) enqueueLocked(app, uri)
+                if ((again || uri in forced) && uri !in removing && !paused && started == generation) enqueueLocked(app, uri)
             }
         }
         job.start()
@@ -358,7 +406,7 @@ object VideoProxies {
 
     private fun waitWhilePlaying(cancelled: () -> Boolean): Boolean {
         var waited = false
-        while ((playing && !stuck || preparing) && !cancelled()) {
+        while ((playing && !stuck || preparing || movedAt.let { it != 0L && System.nanoTime() - it < MISSED_NS }) && !cancelled()) {
             waited = true
             Thread.sleep(50)
         }
@@ -392,10 +440,10 @@ object VideoProxies {
     fun drop(context: Context, uris: Collection<String>, used: (String) -> Boolean) {
         val folder = dir(context)
         val dropped = uris.mapNotNull { uri -> mediaVersion(context, uri)?.let { v -> uri to ProxyRules.SHORT_SIDES.mapNotNull { ProxyRules.key(uri, v, it) } } }
-            .filter { (_, keys) -> keys.any { File(folder, "$it.mp4").isFile } }
+            .filter { (_, keys) -> keys.any { File(folder, "$it.mp4").isFile || CopyParts.read(folder, it).isNotEmpty() } }
         val gone = dropped.filter { !used(it.first) }
         if (gone.isEmpty()) return
-        gone.forEach { (uri, keys) -> keys.forEach { key -> listOf("mp4", "failed", "off").forEach { File(folder, "$key.$it").delete() } }; synchronized(stateLock) { settled -= uri } }
+        gone.forEach { (uri, keys) -> keys.forEach { key -> listOf("mp4", "failed", "off").forEach { File(folder, "$key.$it").delete() }; CopyParts.read(folder, key).forEach { it.file.delete() } }; synchronized(stateLock) { settled -= uri } }
         made.update { it + 1 }
     }
 
@@ -437,10 +485,13 @@ object VideoProxies {
             made.update { it + 1 }
             return
         }
+        val cuts = if (PlatformFeatures.desktop) LongArray(0) else CopyParts.starts(VideoSources.timestamps(context, uri), VideoSources.syncs(context, uri))
+        val inParts = cuts.size >= CopyParts.FEWEST
         val needed = ProxyRules.bytes(info.width, info.height, info.fps, info.durationUs, short, always)
         val budget = budget(context)
         if (needed > budget) { synchronized(stateLock) { settled += uri }; return }
-        trim(context, budget - needed)
+        if (inParts) kept(key, uri)
+        trim(context, budget - needed + (if (inParts) CopyParts.read(folder, key).sumOf { it.file.length() } else 0L))
         if (!ProxyRules.roomFor(folder.usableSpace, needed)) {
             Log.w("AMProxy", "no room for a preview copy of $uri: $needed bytes needed, ${folder.usableSpace} free")
             synchronized(stateLock) { settled += uri }
@@ -450,7 +501,8 @@ object VideoProxies {
         waitWhilePlaying(cancelled)
         if (cancelled()) return
         Log.i("AMProxy", "making a preview copy of $uri (${info.width}x${info.height})")
-        WorkLog.add("video copy started: ${info.width}x${info.height} to ${short}p")
+        val had = if (inParts) CopyParts.read(folder, key).size else 0
+        WorkLog.add("video copy started: ${info.width}x${info.height} to ${short}p" + if (inParts) ", ${cuts.size} parts${if (had > 0) ", $had made before" else ""}" else "")
         val startedNs = System.nanoTime()
         try {
             making.update { it + (uri to 0f) }
@@ -459,7 +511,22 @@ object VideoProxies {
             val finished = if (PlatformFeatures.desktop) {
                 val (width, height) = ProxyRules.size(info.width, info.height, short, always)
                 makeProxyOnDesktop(uri, part, width, height, ProxyRules.bitrate(width, height, info.fps), info.durationUs, { waitWhilePlaying(cancelled); cancelled() }, progress)
-            } else transcode(context, uri, part, cancelled, plan = { w, h, fps -> proxyPlan(w, h, fps, short, always) }, rotation = info.rotation, hold = { waitWhilePlaying(cancelled) }, progress = progress)
+            } else if (inParts) {
+                makeParts(context, uri, key, part, cuts, info.rotation, short, always, cancelled, progress)
+                if (cancelled()) { part.delete(); return }
+                val whole = joined(context, uri, CopyParts.read(folder, key), part, cancelled)
+                if (!whole && !cancelled()) {
+                    part.delete()
+                    synchronized(stateLock) { settled += uri }
+                    WorkLog.add("video copy ready in ${(System.nanoTime() - startedNs) / 1_000_000} ms, it stays in parts")
+                    return
+                }
+                whole
+            } else {
+                val stopped = { cancelled() || outranked(uri) }
+                transcode(context, uri, part, stopped, plan = { w, h, fps -> proxyPlan(w, h, fps, short, always) }, rotation = info.rotation, hold = { waitWhilePlaying(stopped) }, progress = progress)
+                    .also { if (!it && !cancelled()) { part.delete(); throw Later() } }
+            }
             if (!finished || cancelled()) { part.delete(); return }
             if (!ProxyRules.sameFrames(VideoSources.timestamps(context, uri), VideoSources.timestamps(context, Uri.fromFile(part).toString()))) {
                 part.delete()
@@ -480,15 +547,62 @@ object VideoProxies {
             }
             if (!commit) { part.delete(); return }
             resized.forEach { it.delete() }
+            if (inParts) CopyParts.read(folder, key).forEach { it.file.delete() }
             failed.delete()
             Log.i("AMProxy", "preview copy of $uri ready in ${(System.nanoTime() - startedNs) / 1_000_000} ms, ${done.length()} bytes")
             WorkLog.add("video copy ready in ${(System.nanoTime() - startedNs) / 1_000_000} ms, ${done.length() shr 20} MB")
             trim(context)
             made.update { it + 1 }
+        } catch (e: Later) {
+            part.delete()
+            WorkLog.add("video copy steps aside after ${(System.nanoTime() - startedNs) / 1_000_000} ms" + if (inParts) ", ${CopyParts.read(folder, key).size} of ${cuts.size} parts made" else "")
+            throw e
         } catch (e: Exception) {
             part.delete()
             if (!cancelled()) failed.writeText("${failures + 1}")
             throw e
+        }
+    }
+
+    private fun makeParts(
+        context: Context, uri: String, key: String, temp: File, cuts: LongArray, rotation: Int, short: Int, always: Boolean, cancelled: () -> Boolean, progress: (Float) -> Unit,
+    ) {
+        val folder = temp.parentFile!!
+        val stamps = VideoSources.timestamps(context, uri)
+        val stopped = { cancelled() || outranked(uri) }
+        val began = System.nanoTime()
+        var told = false
+        while (true) {
+            val have = CopyParts.read(folder, key).mapTo(HashSet()) { it.index }
+            val missing = cuts.indices.filter { it !in have }
+            val wish = wishes[uri]
+            if (CopyParts.shown(cuts, missing, wish).isEmpty()) {
+                if (!told && wish != null) { told = true; WorkLog.add("video copy: all that the project shows is light after ${(System.nanoTime() - began) / 1_000_000} ms, ${have.size} of ${cuts.size} parts") }
+                synchronized(stateLock) { if (wishes[uri] === wish) served += uri }
+                if (missing.isNotEmpty() && givesWay(uri)) throw Later()
+            }
+            val next = CopyParts.next(cuts, missing, wish) ?: return
+            val from = cuts[next]
+            val until = cuts.getOrElse(next + 1) { Long.MAX_VALUE }
+            val done = transcode(context, uri, temp, stopped, plan = { w, h, fps -> proxyPlan(w, h, fps, short, always) }, rotation = rotation, startUs = from, endUs = until,
+                hold = { waitWhilePlaying(stopped) }, progress = { p -> progress((have.size + p) / cuts.size) })
+            if (cancelled()) { temp.delete(); return }
+            if (!done) throw Later()
+            check(CopyParts.sameFrames(stamps, from, until, VideoSources.timestamps(context, Uri.fromFile(temp).toString()))) { "part $next of the preview copy has different frame times" }
+            check(temp.renameTo(CopyParts.file(folder, key, next, from, until)))
+            Log.i("AMProxy", "part $next of ${cuts.size} is ready, from ${from / 1000} ms")
+            made.update { it + 1 }
+        }
+    }
+
+    /** The finished parts as one file; without room for it, or if they don't fit together, they stay as they are and are used so. */
+    private fun joined(context: Context, uri: String, parts: List<LightPart>, out: File, cancelled: () -> Boolean): Boolean {
+        if (!ProxyRules.roomFor(out.parentFile!!.usableSpace, parts.sumOf { it.file.length() })) return false
+        return try {
+            CopyParts.join(context, parts, out, cancelled) && ProxyRules.sameFrames(VideoSources.timestamps(context, uri), VideoSources.timestamps(context, Uri.fromFile(out).toString()))
+        } catch (e: Exception) {
+            Log.w("AMProxy", "the parts of the preview copy of $uri stay apart", e)
+            false
         }
     }
 
@@ -499,6 +613,15 @@ object VideoProxies {
         val keep = kept(context)
         var total = 0L
         var removed = false
+        // Parts of a copy that nobody finished: those of the open project count first, the oldest others go first.
+        for ((key, parts) in folder.listFiles { f -> f.extension == CopyParts.EXTENSION }.orEmpty().groupBy { CopyParts.keyOf(it) }.toList()
+            .sortedByDescending { (key, parts) -> if (key in keep) Long.MAX_VALUE else parts.maxOf { it.lastModified() } }) {
+            val size = parts.sumOf { it.length() }
+            if (key in keep || total + size <= budget) { total += size; continue }
+            parts.forEach { it.delete() }
+            removed = true
+            synchronized(stateLock) { owners.remove(key)?.let { uri -> settled -= uri } }
+        }
         for (f in copies) {
             val size = f.length()
             if (total + size > budget && f.nameWithoutExtension !in keep && f.delete()) {

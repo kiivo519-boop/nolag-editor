@@ -6,6 +6,7 @@ import app.absentmotion.model.XmlNode
 import app.absentmotion.model.effects
 import app.absentmotion.model.isMask
 import app.absentmotion.model.leansOnBelow
+import app.absentmotion.model.walkForEngine
 
 internal fun previewOrder(last: Int, playhead: Int, run: Int = 1): List<Int> {
     val end = last.coerceAtLeast(0)
@@ -25,7 +26,14 @@ internal fun previewOrder(last: Int, playhead: Int, run: Int = 1): List<Int> {
     }
 }
 
-private fun XmlNode.visual(): XmlNode = copy(attrs = attrs - setOf("label", "lock"), children = children.map { it.visual() })
+/** What only the sound of a layer knows: changing it leaves every picture as it is. Inside an effect the same names mean colours and angles. */
+private val SoundTags = setOf("gain", app.absentmotion.audio.AUDIO_FX_TAG)
+
+private fun XmlNode.visual(): XmlNode {
+    val layer = name in Scene.LAYER_TAGS
+    return copy(attrs = attrs - (if (layer) setOf("label", "lock", "keepPitch") else setOf("label", "lock")),
+        children = children.mapNotNull { if (layer && it.name in SoundTags) null else it.visual() })
+}
 
 private fun sameVisual(a: XmlNode?, b: XmlNode?): Boolean = a === b || a != null && b != null && a.visual() == b.visual()
 
@@ -33,8 +41,49 @@ private fun Scene.visualLayers(): List<Layer> = layers.filter { it.kind != "audi
 
 private fun Scene.visualHeader(): XmlNode = node.copy(
     attrs = node.attrs - setOf("title", "modifiedTime", "totalTime", "createdTime"),
-    children = node.children.filter { it.name !in Scene.LAYER_TAGS && it.name != "bookmark" },
+    // The list of the project's files grows with every sound that is added; it shows nothing by itself.
+    children = node.children.filter { it.name !in Scene.LAYER_TAGS && it.name != "bookmark" && it.name != "media" },
 )
+
+private val MediaShape = listOf("width", "height", "orientation", "type", "missing")
+
+/** A file that both scenes know lies another way round or has another size. */
+private fun mediaTurned(before: Scene, after: Scene): Boolean {
+    if (before.media === after.media) return false
+    val old = before.media.associateBy { it.uri }
+    return after.media.any { now -> old[now.uri]?.let { was -> MediaShape.any { was.node[it] != now.node[it] } } == true }
+}
+
+/** The stretches in which a layer needs pictures, fonts or 3D models, which can come in or change later than the project itself. */
+internal fun Scene.resourceRanges(): List<IntRange> = visualLayers().filter { it.node.needsResources() }.map { framesOf(it) }
+
+private fun XmlNode.needsResources(): Boolean = walkForEngine().let { it.fonts.isNotEmpty() || it.images.isNotEmpty() || it.models.isNotEmpty() }
+
+private fun Scene.framesOf(layer: Layer): IntRange = lastFrame.coerceAtLeast(0).let { last ->
+    (frameAt(layer.startTime) - 1).coerceIn(0, last)..(frameAt(layer.endTime) + 1).coerceIn(0, last)
+}
+
+private val PlainParts = setOf("transform", "property", "fillColor", "media", "speedMap") + SoundTags
+private const val PLAIN_VIDEOS = 2
+
+/** A picture, a video or a plain area as it is: nothing that would take the graphics more than a moment. */
+private val Layer.plain: Boolean
+    get() = kind == "shape" && node["clippingMask"] != "true" && node["blending"].let { it == null || it == "normal" } && node["pathLayer"] == null &&
+        node.children.all { it.name in PlainParts || it.name == "effect" && it["hidden"] == "true" }
+
+/** The frames that may take long to draw. The others only show videos, pictures and areas as they are, which play live on any phone. */
+internal fun Scene.costlyFrames(): java.util.BitSet {
+    val out = java.util.BitSet()
+    val shown = visualLayers().filter { it.node["hidden"] != "true" }
+    for (layer in shown) if (!layer.plain) framesOf(layer).let { out.set(it.first, it.last + 1) }
+    val videos = shown.filter { it.plain && it.mediaFill?.video == true }.map { framesOf(it) }
+    for (run in videos) for (frame in listOf(run.first, run.last)) {
+        // Neighbours of a cut touch each other for three frames, which is not yet a collage.
+        val over = videos.filter { frame in it.first + 2..it.last - 2 }
+        if (over.size >= PLAIN_VIDEOS) over.forEach { other -> maxOf(run.first, other.first).let { from -> minOf(run.last, other.last).let { to -> if (from <= to) out.set(from, to + 1) } } }
+    }
+    return out
+}
 
 private fun Layer.drivesEverything(): Boolean = kind == "camera" || kind == "light"
 
@@ -76,7 +125,7 @@ private fun Scene.addBelowUsers(users: HashMap<String, MutableSet<String>>) {
 
 internal fun previewDirtyRanges(before: Scene, after: Scene): List<IntRange> {
     val whole = listOf(0..maxOf(before.lastFrame, after.lastFrame))
-    if (before.visualHeader() != after.visualHeader()) return whole
+    if (before.visualHeader() != after.visualHeader() || mediaTurned(before, after)) return whole
     if (before.bookmarks != after.bookmarks && (before.node.followsBeats() || after.node.followsBeats())) return whole
     val old = before.visualLayers()
     val next = after.visualLayers()

@@ -26,6 +26,42 @@ class PreviewDependenciesTest {
         assertTrue(previewDirtyRanges(before, Scene.parse(xml)).isEmpty())
     }
 
+    @Test fun aSoundThatIsAddedOrTakenOutOfAVideoKeepsEveryFrame() {
+        val before = Scene.parse("<scene width=\"100\" height=\"100\" fps=\"30\" totalTime=\"5999\"><media uri=\"a\" width=\"10\" height=\"10\"/>" +
+            "<shape id=\"1\" startTime=\"0\" endTime=\"5999\" fillType=\"media\" fillVideo=\"a\" outTime=\"6000\"><effect id=\"absent.color\"><property name=\"gain\" type=\"float\" value=\"1\"/></effect></shape></scene>")
+        fun changed(from: String, to: String) = Scene.parse(before.node.toXml().replace(from, to).also { assertTrue(it != before.node.toXml()) })
+        val sound = "<media uri=\"b\" type=\"audio/mpeg\"/><audio id=\"9\" startTime=\"0\" endTime=\"5000\" src=\"b\"/></scene>"
+        assertTrue(previewDirtyRanges(before, changed("</scene>", sound)).isEmpty())
+        assertTrue(previewDirtyRanges(before, changed("</shape>", "<gain value=\"0\"/></shape>")).isEmpty())
+        // The same word inside an effect is a picture's setting, and a file that lies another way round is another picture.
+        assertFalse(previewDirtyRanges(before, changed("value=\"1\"", "value=\"2\"")).isEmpty())
+        assertFalse(previewDirtyRanges(before, changed("width=\"10\" height=\"10\"", "width=\"10\" height=\"10\" orientation=\"90\"")).isEmpty())
+    }
+
+    @Test fun onlyWhatTakesTheGraphicsLongIsWorthPreparing() {
+        fun video(id: Int, from: Int, to: Int, inside: String = "", attrs: String = "") = "<shape id=\"$id\" startTime=\"$from\" endTime=\"$to\" fillType=\"media\" fillVideo=\"a\" outTime=\"9000\" $attrs>$inside</shape>"
+        fun costly(vararg layers: String) = Scene.parse("<scene width=\"100\" height=\"100\" fps=\"30\" totalTime=\"5999\">${layers.joinToString("")}</scene>").costlyFrames()
+        assertTrue(costly(video(1, 0, 5999)).isEmpty)
+        assertTrue("cuts in a row", costly(video(1, 0, 1999), video(2, 2000, 3999), video(3, 4000, 5999)).isEmpty)
+        val part = costly(video(1, 0, 3999), video(2, 4000, 5999, "<effect id=\"absent.glow\"/>"))
+        assertFalse(part[60])
+        assertTrue(part[150])
+        assertTrue(costly(video(1, 0, 5999, "<effect id=\"absent.glow\" hidden=\"true\"/>")).isEmpty)
+        assertFalse(costly(video(1, 0, 5999, attrs = "blending=\"screen\"")).isEmpty)
+        val collage = costly(video(1, 0, 5999), video(2, 2000, 3999))
+        assertTrue(collage[90])
+        assertFalse(collage[30])
+        assertFalse(costly("<text id=\"4\" startTime=\"0\" endTime=\"1000\" font=\"x\"/>").isEmpty)
+    }
+
+    @Test fun aLateFontOrPictureOnlyTouchesTheLayersThatUseIt() {
+        val scene = Scene.parse("<scene width=\"100\" height=\"100\" fps=\"30\" totalTime=\"5999\"><shape id=\"1\" startTime=\"0\" endTime=\"5999\" fillType=\"media\" fillVideo=\"a\"/>" +
+            "<text id=\"2\" startTime=\"4000\" endTime=\"5999\" font=\"x\"/></scene>")
+        val ranges = scene.resourceRanges()
+        assertTrue(ranges.any { 150 in it })
+        assertFalse(ranges.any { 30 in it })
+    }
+
     @Test fun bookmarksInvalidateFramesOnlyWhenAnEffectFollowsTheBeat() {
         fun marked(scene: Scene) = Scene.parse(scene.node.toXml().replace("</scene>", "<bookmark t=\"500\"/></scene>"))
         val plain = scene()

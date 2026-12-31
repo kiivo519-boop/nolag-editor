@@ -418,7 +418,7 @@ private fun AutomaticPreview(state: EditorState) {
                         PreviewCache.prepare(state, context, ::current)
                         if (!PreviewCache.unfinished) break
                         val copying = VideoProxies.progress.value.isNotEmpty()
-                        idle = if (PreviewCache.lastDrawn > 0 || copying) 0 else idle + 1
+                        idle = if (PreviewCache.lastDrawn > 0 || copying || PreviewCache.waits) 0 else idle + 1
                         if (idle >= 8) break
                         pause = if (System.nanoTime() - began > 1_000_000_000L) 200L else (pause * 2).coerceAtMost(3_000L)
                         delay(pause)

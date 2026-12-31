@@ -249,7 +249,9 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val live = remember { LiveHandoff() }
     SideEffect {
         PreviewCache.fit = scale / viewZoom
-        PreviewCache.checkerCell = 25f * (if (refPx > 0f) refPx * quality else size.width * quality / 1080f)
+        // Not the passing quality of a moving preview: frames prepared for another size of the squares would be thrown away.
+        val lasting = if (PreviewCache.heavyOnly || !app.absentmotion.platform.PlatformFeatures.desktop) 1f / (if (auto) 1 else state.settings.previewQuality.divisor) else quality
+        PreviewCache.checkerCell = 25f * (if (refPx > 0f) refPx * lasting else size.width * lasting / 1080f)
     }
     LaunchedEffect(baseView) {
         if (baseView != null) {
