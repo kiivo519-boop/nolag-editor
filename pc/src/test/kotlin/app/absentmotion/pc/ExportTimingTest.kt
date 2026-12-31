@@ -53,6 +53,21 @@ class ExportTimingTest {
         return System.nanoTime() - started
     }
 
+    /** One second written as a video file, at half size. */
+    @Test fun wholeExport() = runBlocking {
+        assumeTrue("set AM_TIMING=1 to run", System.getenv("AM_TIMING") != null)
+        System.setProperty("am.exports", File("build/export-whole").canonicalPath)
+        val engine = EngineThread(0xff000000.toInt(), Desk.context)
+        try {
+            engine.effects.first { it.definitions.isNotEmpty() }
+            val scene = scene()
+            val s = ExportSettings(540, 30)
+            val t = System.nanoTime()
+            Exporter(Desk.context, engine, MediaStoreExport(Desk.context)).export(ExportKind.Video, scene, s, 0, "whole") { }
+            println("WHOLE ${System.getenv("AM_TIMING_EFFECTS")}: ${fps(frameCount(scene, s.fps), System.nanoTime() - t)}")
+        } finally { engine.close() }
+    }
+
     @Test fun exportStages() = runBlocking {
         assumeTrue("set AM_TIMING=1 to run", System.getenv("AM_TIMING") != null)
         out.deleteRecursively()

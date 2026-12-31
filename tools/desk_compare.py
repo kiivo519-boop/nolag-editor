@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws the same projects with this version and with an older one and tells how the pictures and the times differ.
 
-desk_compare.py [COMMIT | times:COMMIT]   times: leaves the pictures out; without a commit only Motion Blur is compared, with every moment drawn on its own and as now
+desk_compare.py [COMMIT | times:COMMIT | export]   export: one second with Motion Blur written as a video; times: leaves the pictures out; without a commit only Motion Blur is compared, with every moment drawn on its own and as now
 """
 import base64, io, os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -21,7 +21,7 @@ def gradle(tree, test, name, **env):
     done = subprocess.run(["timeout", "900", "xvfb-run", "-a", "./gradlew", "--no-daemon", "-q", "test", "-x", "nativeBuild", "--tests", f"app.absentmotion.pc.{test}", "--rerun"],
                           cwd=tree / "pc", env={**os.environ, "AM_PICTURES": str(folder), **env}, capture_output=True, text=True)
     text = ""
-    for f in (tree / "pc/build/test-results/test").glob(f"*{test}.xml"):
+    for f in (tree / "pc/build/test-results/test").glob(f"*{test.split('.')[0]}.xml"):
         text += f.read_text(errors="replace")
     if done.returncode:
         print(name, test, "failed\n", "\n".join(l for l in (done.stdout + done.stderr).splitlines() if not l.lstrip().startswith("at "))[:2500], flush=True)
@@ -102,6 +102,12 @@ def lines(text, starts):
             print("   ", line[:260], flush=True)
 
 
+if sys.argv[1:] == ["export"]:
+    for fx in ("motionblur,autoshake", "motionblur,autoshake,deepglow"):
+        for name, env in (("each", {"AM_BLUR_SAMPLES": "1"}), ("now", {})):
+            print(f"\nExport, {name}", flush=True)
+            lines(gradle(ROOT, "ExportTimingTest.wholeExport", "timing", AM_TIMING="1", AM_TIMING_SECONDS="1", AM_TIMING_EFFECTS=fx, **env), "WHOLE")
+    sys.exit()
 pictures = not (len(sys.argv) > 1 and sys.argv[1].startswith("times:"))
 if pictures:
     each = times(gradle(ROOT, "PicturesTest", "each", AM_BLUR_SAMPLES="1", AM_PICTURES_ONLY="blur"))
