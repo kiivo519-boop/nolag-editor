@@ -13,6 +13,10 @@ What this fork changes:
 - **Beats:** the beats of the music are marked by themselves when an effect that follows them is added.
 - **Drawing:** frame by frame, with an onion skin.
 - **Cutout by touch:** tap what should stay.
+- **Taken by hand from AbsentMotion 6.0 to 6.1.1:** cuts that keep playing the first time, beat marks from a model, a point tracker that finds its
+  target again, faster exports with Motion Blur (the look of 5.7 is kept), H.265 on the graphics card without Microsoft's extension, less memory
+  on Android, and AI apps that change projects over MCP (based on a pull request by [krutkrutaya](https://github.com/krutkrutaya)). New in this
+  fork: the AI app's changes show at once in the open editor and can be undone there.
 - **An FPS counter and a work log** in the settings, to see what slows the preview down.
 
 ## Problems and questions
