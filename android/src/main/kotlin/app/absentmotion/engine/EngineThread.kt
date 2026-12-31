@@ -54,6 +54,7 @@ import app.absentmotion.model.font
 import app.absentmotion.model.Scene
 import app.absentmotion.model.walkForEngine
 import app.absentmotion.model.imageUris
+import app.absentmotion.model.previewImages
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
@@ -212,7 +213,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     private var walkNode: app.absentmotion.model.XmlNode? = null
     private var walkBudget = -1
     private var walkFonts: List<String> = emptyList()
-    private var walkImages: Set<String> = emptySet()
+    @Volatile private var walkImages: Set<String> = emptySet()
     private var walkKey: List<Any?> = emptyList()
     private val pendingView = AtomicReference<Pair<PreviewView, Long>?>(null)
     private val renderPosted = AtomicBoolean(false)
@@ -523,7 +524,8 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 val serial = refreshes.get()
                 mediaJob?.cancel()
                 val images = walkImages
-                mediaJob = mediaScope.launch { media.update(next); pictureLoads.settled(images); checked(serial) }.also { loading -> loading.invokeOnCompletion { requestRender() } }
+                val at = timeMs ?: requestedView?.timeMs ?: 0
+                mediaJob = mediaScope.launch { media.update(next, next.previewImages(at), at); pictureLoads.settled(images); checked(serial) }.also { loading -> loading.invokeOnCompletion { requestRender() } }
             }
         }
         requestRender()
@@ -533,7 +535,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         val next = mediaScene ?: return
         val serial = refreshes.incrementAndGet()
         mediaJob?.cancel()
-        mediaJob = mediaScope.launch { media?.update(next); pictureLoads.settled(next.node.imageUris()); checked(serial); videos?.retry() }.also { loading -> loading.invokeOnCompletion { requestRender() } }
+        mediaJob = mediaScope.launch { media?.update(next, at = requestedView?.timeMs ?: 0); pictureLoads.settled(next.node.imageUris()); checked(serial); videos?.retry() }.also { loading -> loading.invokeOnCompletion { requestRender() } }
     }
 
     private fun checked(serial: Long) = synchronized(refreshes) { if (serial > checkedRefresh) checkedRefresh = serial }
@@ -587,7 +589,38 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         }
     }
 
+    private val followed = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
+    init {
+        media?.let { library -> mediaScope.launch {
+            for (step in followed) {
+                val scene = mediaScene ?: continue
+                runCatching { library.follow(scene, requestedView?.timeMs ?: 0) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w("AMMedia", "pictures could not follow", it) }
+            }
+        } }
+    }
+
+    /** In a project whose pictures don't all fit into the memory, the ones around the playhead are the sharp ones. */
+    private fun followPictures() {
+        val library = media ?: return
+        val scene = mediaScene ?: return
+        if (walkImages.isEmpty() || mediaJob?.isActive == true) return
+        if (!library.follows(scene, requestedView?.timeMs ?: 0)) followed.trySend(Unit)
+    }
+
+    /** Told when the phone is about to close apps for lack of memory, a tenth of a second after it shows. */
+    @Volatile var onMemoryTight: (() -> Unit)? = null
+    private var tightAt = 0L
+
+    private fun watchMemory() {
+        if (NativeEngine.nativeMemoryState() < 2) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (tightAt == 0L || now - tightAt >= MEMORY_AGAIN_MS) { tightAt = now; onMemoryTight?.invoke() }
+    }
+
     fun trimMemory() {
+        media?.tighten()
+        followPictures()
         videos?.trim()
         handler.post { if (!closed && !capturing) runCatching { engine?.trim(); videos?.refresh() } }
     }
@@ -646,10 +679,10 @@ class EngineThread(private val background: Int, context: Context? = null, privat
 
     suspend fun maxPictureSize(): Int = withContext(dispatcher) { if (closed) 1 else engine().maxPictureSize }
 
-    suspend fun setPicture(uri: String, bitmap: Bitmap?, layerId: Long = 0): Boolean = withContext(dispatcher) {
+    suspend fun setPicture(uri: String, bitmap: Bitmap?, layerId: Long = 0, resized: Boolean = false): Boolean = withContext(dispatcher) {
         if (closed) return@withContext false
         engine().setPicture(uri, bitmap, layerId).also { set ->
-            if (bitmap == null) pictureLoads.removed(uri) else if (set && pictureLoads.installed(uri)) pictureRevision.update { it + 1 }
+            if (bitmap == null) pictureLoads.removed(uri) else if (set && pictureLoads.installed(uri)) { if (resized) engine().forgetHeld() else pictureRevision.update { it + 1 } }
             renderNow()
         }
     }
@@ -671,6 +704,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         requestedView = view
         synchronized(shown) { shown.lastOrNull()?.view = view }
         mediaScene?.let { videos?.update(it, view.timeMs, playing) }
+        followPictures()
         val serial = viewSerial.incrementAndGet()
         pendingView.set(view to serial)
         requestedFlow.value = serial to view
@@ -805,6 +839,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     lastRenderMs = (System.nanoTime() - started) / 1e6
                     if (RenderStats.recording) RenderStats.add(lastRenderMs, v.timeMs)
                     renders++
+                    watchMemory()
                     if (v.timeMs != lastMoment) { lastMoment = v.timeMs; moments++; app.absentmotion.editor.PlayTrace.step(v.timeMs) }
                     if (presentedTo.value !== surface) presentedTo.value = surface
                     if (exact) renderedView.value = RenderedView(shownSerial, v.timeMs)
@@ -824,6 +859,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         ensureEffects()
         if (closed || playing || mediaJob?.isActive == true || fontJob?.isActive == true || effectJob?.isActive == true || !accept() || !captureLock.tryLock()) return null
         try {
+            media?.sharpen(document, timeMs, requestedView?.timeMs)
             return withContext(dispatcher) {
                 if (closed || capturing || playing || target == 0L || mediaScene != document || !accept()) return@withContext null
                 applyPending()
@@ -871,6 +907,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     }
                     val asked = System.nanoTime()
                     var read = asked
+                    media?.sharpen(document, timeMs, requestedView?.timeMs)
                     val made = if (videos != null) videos.withExact(document, timeMs, light = true, alive = { !playing && accept() }) { read = System.nanoTime(); draw() } else draw()
                     Log.d("AMCache", "background $timeMs ms: read ${(read - asked) / 1_000_000}, draw ${lastStillMs.toInt()}, all ${(System.nanoTime() - asked) / 1_000_000}")
                     made
@@ -970,7 +1007,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         var shown: Scene? = null
         try {
             media?.pinned = document
-            media?.prepare(document)
+            media?.prepare(document, timeMs)
             withContext(dispatcher) {
                 check(!closed) { "engine closed" }
                 applyPending()
@@ -1001,6 +1038,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 }
             } finally {
                 videos?.resumePreview()
+                followPictures()
                 requestRender()
             }
         }
@@ -1031,6 +1069,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     }
 
     private suspend fun <T> atFrame(document: Scene, timeMs: Int, smoothing: Smoothing, fps: Int, draw: () -> T): T {
+        media?.sharpen(document, timeMs)
         suspend fun run() = withContext(dispatcher) { prepareTextTime(timeMs); draw() }
         return if (videos != null) videos.withExact(document, timeMs, smoothing, fps) { run() } else run()
     }
@@ -1087,6 +1126,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 if (noPreview) videos?.suspendPreview()
                 else mediaScene?.let { videos?.update(it, requestedView?.timeMs ?: 0, playing) }
                 withContext(NonCancellable) { videos?.settle()?.join() }
+                followPictures()
                 requestRender()
             }
         }
@@ -1146,6 +1186,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
 private val instances = java.util.concurrent.atomic.AtomicLong()
 
 private const val GPU_RETRY_MS = 1000L
+private const val MEMORY_AGAIN_MS = 30_000L
 private const val SURVIVE_MS = 8000L
 private const val GOOD_FRAMES = 3
 

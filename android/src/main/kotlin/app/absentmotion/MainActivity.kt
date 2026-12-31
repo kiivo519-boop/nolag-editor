@@ -1131,6 +1131,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun watchMemory() {
+        engine.onMemoryTight = { runOnUiThread { if (!isDestroyed) freeMemory(TRIM_RUNNING_LOW) } }
         if (android.os.Build.VERSION.SDK_INT < 34) return
         val manager = getSystemService(android.app.ActivityManager::class.java) ?: return
         val info = android.app.ActivityManager.MemoryInfo()

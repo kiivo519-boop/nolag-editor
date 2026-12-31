@@ -534,7 +534,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
 
     suspend fun maxPictureSize(): Int = withContext(dispatcher) { if (closed) 1 else engine().maxPictureSize }
 
-    suspend fun setPicture(uri: String, bitmap: Bitmap?, layerId: Long = 0): Boolean = withContext(dispatcher) {
+    suspend fun setPicture(uri: String, bitmap: Bitmap?, layerId: Long = 0, resized: Boolean = false): Boolean = withContext(dispatcher) {
         !closed && engine().setPicture(uri, bitmap, layerId).also { requestRender() }
     }
 

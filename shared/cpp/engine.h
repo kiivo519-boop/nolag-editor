@@ -62,6 +62,8 @@ struct MoshParams {
 };
 
 void SetPipelineDir(const std::string& dir);
+// 0 when the phone has memory to spare, 1 when it is short, 2 when it is about to close apps.
+int MemoryState();
 
 class Engine {
 public:
