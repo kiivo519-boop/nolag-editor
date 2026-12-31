@@ -2812,6 +2812,10 @@
     <string name="desk_export_no_encoder">This computer cannot encode %1$s at %2$s. Choose another codec or a smaller size.</string>
     <string name="desk_gpu_software">The graphics card could not be used, so AbsentMotion draws on the processor. Previews and exports are slower. Updating the graphics driver can help.</string>
     <string name="desk_use_gpu">Use the graphics card</string>
+    <string name="desk_mcp_switch">Let AI apps edit projects (MCP)</string>
+    <string name="desk_mcp_note">AI apps that support MCP can change your projects on this computer, also the one that is open here: each change shows at once and can be undone. A copy from before the first change is kept in the project\'s version history.</string>
+    <string name="desk_mcp_copy">Copy setup</string>
+    <string name="desk_mcp_copied">Copied</string>
     <string name="desk_engine_blocked">Windows couldn\'t load %1$s, so AbsentMotion can\'t start.\n\n%2$s\n\nSmart App Control and some antivirus programs block apps that aren\'t signed. To use AbsentMotion, allow its folder in your antivirus or turn off Smart App Control in Windows Security > App &amp; browser control.</string>
     <string name="desk_export_hide">Keep working</string>
     <string name="desk_export_hide_note">The export keeps running in the background. If you close the window, AbsentMotion asks whether to keep exporting.</string>

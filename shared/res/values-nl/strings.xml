@@ -2773,6 +2773,9 @@
     <string name="desk_export_no_encoder">Deze computer kan %1$s niet coderen in %2$s. Kies een andere codec of een kleiner formaat.</string>
     <string name="desk_gpu_software">De videokaart kan niet worden gebruikt, dus AbsentMotion rekent op de processor. Voorbeelden en exports zijn trager. Het bijwerken van het videostuurprogramma kan helpen.</string>
     <string name="desk_use_gpu">Videokaart gebruiken</string>
+    <string name="desk_mcp_switch">AI-apps projecten laten bewerken (MCP)</string>
+    <string name="desk_mcp_copy">Configuratie kopiëren</string>
+    <string name="desk_mcp_copied">Gekopieerd</string>
     <string name="desk_engine_blocked">Windows kan %1$s niet laden, dus AbsentMotion kan niet starten.\n\n%2$s\n\nSlim app-beheer en sommige antivirusprogramma\'s blokkeren apps die niet zijn ondertekend. Sta de map van AbsentMotion toe in je antivirusprogramma of zet Slim app-beheer uit via Windows-beveiliging &gt; App- en browserbeheer om AbsentMotion te gebruiken.</string>
     <string name="desk_export_hide">Verder werken</string>
     <string name="desk_export_hide_note">De export loopt op de achtergrond door. Als je het venster sluit, vraagt AbsentMotion of het exporteren moet doorgaan.</string>

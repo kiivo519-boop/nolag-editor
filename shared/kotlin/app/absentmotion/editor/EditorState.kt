@@ -536,6 +536,19 @@ class EditorState(
         history.edit(step, root.withFocused(groupPath, changed))
     }
 
+    /** One step of the history on the whole project, wherever the person is in it. Used for changes that come from another program. */
+    internal fun editFromOutside(change: (Scene) -> Scene) {
+        commitTyping()
+        playing = false
+        endGesture()
+        if (!inGroup) return edit(null, change = change)
+        val before = root
+        val direct = change(before)
+        if (direct.node === before.node) return
+        lockRefusal(before, direct, false)?.let { return hint(it) }
+        history.edit(null, normalizeEdit(before, direct.landing(), direct.node.editFlags()))
+    }
+
     private var batchKey: Any? = null
     private var staleKey: Any? = null
 

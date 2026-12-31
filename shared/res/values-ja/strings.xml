@@ -2736,6 +2736,9 @@
     <string name="desk_export_no_encoder">このコンピューターでは%1$sを%2$sでエンコードできません。別のコーデックか、より小さいサイズを選んでください。</string>
     <string name="desk_gpu_software">グラフィックカードを使用できなかったため、AbsentMotionはプロセッサーで描画します。プレビューと書き出しが遅くなります。グラフィックドライバーを更新すると改善する場合があります。</string>
     <string name="desk_use_gpu">グラフィックカードを使用する</string>
+    <string name="desk_mcp_switch">AIアプリによるプロジェクト編集を許可（MCP）</string>
+    <string name="desk_mcp_copy">設定をコピー</string>
+    <string name="desk_mcp_copied">コピーしました</string>
     <string name="desk_engine_blocked">Windows が %1$s を読み込めなかったため、AbsentMotion を起動できません。\n\n%2$s\n\nスマート アプリ コントロールや一部のウイルス対策ソフトは、署名のないアプリをブロックします。AbsentMotion を使うには、ウイルス対策ソフトでフォルダーを許可するか、Windows セキュリティ &gt; アプリとブラウザー コントロール でスマート アプリ コントロールをオフにしてください。</string>
     <string name="desk_export_hide">作業を続ける</string>
     <string name="desk_export_hide_note">書き出しはバックグラウンドで続行されます。ウィンドウを閉じると、AbsentMotionが書き出しを続けるかどうかを確認します。</string>

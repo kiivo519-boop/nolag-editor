@@ -2736,6 +2736,9 @@
     <string name="desk_export_no_encoder">此电脑无法以 %2$s 编码 %1$s。请选择其他编码格式或更小的尺寸。</string>
     <string name="desk_gpu_software">无法使用显卡，AbsentMotion将使用处理器绘制。预览和导出速度会变慢。更新显卡驱动程序可能有所帮助。</string>
     <string name="desk_use_gpu">使用显卡</string>
+    <string name="desk_mcp_switch">允许AI应用编辑项目（MCP）</string>
+    <string name="desk_mcp_copy">复制配置</string>
+    <string name="desk_mcp_copied">已复制</string>
     <string name="desk_engine_blocked">Windows 无法加载 %1$s，因此 AbsentMotion 无法启动。\n\n%2$s\n\n智能应用控制和部分杀毒软件会阻止未签名的应用。要使用 AbsentMotion，请在杀毒软件中允许其文件夹，或在“Windows 安全中心 &gt; 应用和浏览器控制”中关闭智能应用控制。</string>
     <string name="desk_export_hide">继续编辑</string>
     <string name="desk_export_hide_note">导出会在后台继续进行。如果关闭窗口，AbsentMotion会询问是否继续导出。</string>

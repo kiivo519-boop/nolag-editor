@@ -2736,6 +2736,9 @@
     <string name="desk_export_no_encoder">คอมพิวเตอร์นี้ไม่สามารถเข้ารหัส %1$s ที่ %2$s ได้ เลือกตัวแปลงสัญญาณอื่นหรือขนาดที่เล็กลง</string>
     <string name="desk_gpu_software">ไม่สามารถใช้การ์ดจอได้ AbsentMotion จึงใช้โปรเซสเซอร์ในการวาด การดูตัวอย่างและส่งออกจะช้าลง การอัปเดตไดรเวอร์กราฟิกอาจช่วยได้</string>
     <string name="desk_use_gpu">ใช้การ์ดจอ</string>
+    <string name="desk_mcp_switch">ให้แอป AI แก้ไขโปรเจกต์ได้ (MCP)</string>
+    <string name="desk_mcp_copy">คัดลอกการตั้งค่า</string>
+    <string name="desk_mcp_copied">คัดลอกแล้ว</string>
     <string name="desk_engine_blocked">Windows โหลด %1$s ไม่ได้ AbsentMotion จึงเริ่มทำงานไม่ได้\n\n%2$s\n\nการควบคุมแอปอัจฉริยะและโปรแกรมป้องกันไวรัสบางตัวจะบล็อกแอปที่ไม่มีลายเซ็น หากต้องการใช้ AbsentMotion ให้อนุญาตโฟลเดอร์ของแอปในโปรแกรมป้องกันไวรัส หรือปิดการควบคุมแอปอัจฉริยะใน ความปลอดภัยของ Windows &gt; การควบคุมแอปและเบราว์เซอร์</string>
     <string name="desk_export_hide">ทำงานต่อ</string>
     <string name="desk_export_hide_note">การส่งออกยังทำงานต่อในเบื้องหลัง หากคุณปิดหน้าต่าง AbsentMotion จะถามว่าจะส่งออกต่อหรือไม่</string>

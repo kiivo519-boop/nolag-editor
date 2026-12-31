@@ -2773,6 +2773,9 @@
     <string name="desk_export_no_encoder">यह कंप्यूटर %1$s को %2$s पर एनकोड नहीं कर सकता। दूसरा कोडेक या छोटा साइज़ चुनें।</string>
     <string name="desk_gpu_software">ग्राफ़िक्स कार्ड इस्तेमाल नहीं हो सका, इसलिए AbsentMotion प्रोसेसर से चित्र बनाता है। प्रीव्यू और एक्सपोर्ट धीमे होंगे। ग्राफ़िक्स ड्राइवर अपडेट करने से मदद मिल सकती है।</string>
     <string name="desk_use_gpu">ग्राफ़िक्स कार्ड का उपयोग करें</string>
+    <string name="desk_mcp_switch">AI ऐप को प्रोजेक्ट एडिट करने दें (MCP)</string>
+    <string name="desk_mcp_copy">सेटअप कॉपी करें</string>
+    <string name="desk_mcp_copied">कॉपी हुआ</string>
     <string name="desk_engine_blocked">Windows %1$s लोड नहीं कर सका, इसलिए AbsentMotion शुरू नहीं हो सकता।\n\n%2$s\n\nस्मार्ट ऐप नियंत्रण और कुछ एंटीवायरस प्रोग्राम बिना हस्ताक्षर वाले ऐप्स को ब्लॉक करते हैं। AbsentMotion इस्तेमाल करने के लिए, एंटीवायरस में इसके फ़ोल्डर को अनुमति दें या Windows सुरक्षा &gt; ऐप और ब्राउज़र नियंत्रण में स्मार्ट ऐप नियंत्रण बंद करें।</string>
     <string name="desk_export_hide">काम जारी रखें</string>
     <string name="desk_export_hide_note">एक्सपोर्ट बैकग्राउंड में चलता रहता है। विंडो बंद करने पर AbsentMotion पूछेगा कि एक्सपोर्ट जारी रखना है या नहीं।</string>

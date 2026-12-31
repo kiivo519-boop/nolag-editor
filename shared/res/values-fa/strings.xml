@@ -2773,6 +2773,9 @@
     <string name="desk_export_no_encoder">این رایانه نمی‌تواند %1$s را با %2$s رمزگذاری کند. کدک دیگری یا اندازه کوچک‌تری انتخاب کنید.</string>
     <string name="desk_gpu_software">کارت گرافیک قابل استفاده نبود، بنابراین AbsentMotion با پردازنده ترسیم می‌کند. پیش‌نمایش و خروجی کندتر می‌شوند. به‌روزرسانی درایور گرافیک ممکن است کمک کند.</string>
     <string name="desk_use_gpu">استفاده از کارت گرافیک</string>
+    <string name="desk_mcp_switch">اجازهٔ ویرایش پروژه‌ها به برنامه‌های AI (MCP)</string>
+    <string name="desk_mcp_copy">کپی تنظیمات</string>
+    <string name="desk_mcp_copied">کپی شد</string>
     <string name="desk_engine_blocked">‏Windows نتوانست %1$s را بارگذاری کند، بنابراین AbsentMotion اجرا نمی‌شود.\n\n%2$s\n\nکنترل هوشمند برنامه و برخی آنتی‌ویروس‌ها برنامه‌های بدون امضا را مسدود می‌کنند. برای استفاده از AbsentMotion، پوشه آن را در آنتی‌ویروس مجاز کنید یا کنترل هوشمند برنامه را در امنیت Windows &gt; کنترل برنامه و مرورگر خاموش کنید.</string>
     <string name="desk_export_hide">ادامه کار</string>
     <string name="desk_export_hide_note">خروجی در پس‌زمینه ادامه پیدا می‌کند. اگر پنجره را ببندید، AbsentMotion می‌پرسد که خروجی ادامه پیدا کند یا نه.</string>

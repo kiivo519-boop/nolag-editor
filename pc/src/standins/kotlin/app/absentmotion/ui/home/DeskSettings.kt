@@ -163,6 +163,7 @@ internal fun DeskSettings(settings: AppSettings, initial: SettingsPage, onClose:
                                             SwitchRow(stringResource(R.string.desk_use_gpu), gpu, enabled = true) { gpu = it; app.absentmotion.engine.GpuGuard.allow(it) }
                                             Text(stringResource(R.string.desk_system_title_bar_note), Modifier.padding(start = 15.dp, end = 15.dp, bottom = 8.dp), color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp)
                                         }
+                                        DeskMcpRow()
                                     }
                                     SettingsPage.Projects -> ProjectsSettings(settings) {}
                                     SettingsPage.Cloud -> CloudRows()

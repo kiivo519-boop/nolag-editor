@@ -2736,6 +2736,9 @@
     <string name="desk_export_no_encoder">Komputer ini tidak dapat mengekod %1$s pada %2$s. Pilih codec lain atau saiz yang lebih kecil.</string>
     <string name="desk_gpu_software">Kad grafik tidak dapat digunakan, jadi AbsentMotion melukis menggunakan pemproses. Pratonton dan eksport menjadi lebih perlahan. Mengemas kini pemacu grafik mungkin membantu.</string>
     <string name="desk_use_gpu">Guna kad grafik</string>
+    <string name="desk_mcp_switch">Benarkan aplikasi AI mengedit projek (MCP)</string>
+    <string name="desk_mcp_copy">Salin persediaan</string>
+    <string name="desk_mcp_copied">Disalin</string>
     <string name="desk_engine_blocked">Windows tidak dapat memuatkan %1$s, jadi AbsentMotion tidak dapat bermula.\n\n%2$s\n\nKawalan Apl Pintar dan sesetengah antivirus menyekat apl yang tidak ditandatangani. Untuk menggunakan AbsentMotion, benarkan foldernya dalam antivirus atau matikan Kawalan Apl Pintar dalam Keselamatan Windows &gt; Kawalan apl &amp; pelayar.</string>
     <string name="desk_export_hide">Teruskan bekerja</string>
     <string name="desk_export_hide_note">Eksport terus berjalan di latar belakang. Jika anda menutup tetingkap, AbsentMotion akan bertanya sama ada hendak meneruskan eksport.</string>

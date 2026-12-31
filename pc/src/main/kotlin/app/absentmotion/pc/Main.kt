@@ -44,6 +44,7 @@ import kotlin.math.roundToInt
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
     System.getProperty("am.startMarker")?.let { runCatching { File(it).delete() } }
+    if ("--mcp" in args) { app.absentmotion.pc.mcp.runMcp(); System.exit(0); return }
     if (args.firstOrNull() == app.absentmotion.engine.GpuGuard.PROBE) { app.absentmotion.engine.GpuGuard.probeChild(); return }
     if (args.firstOrNull() == app.absentmotion.export.EncoderGuard.PROBE) { app.absentmotion.export.EncoderGuard.probeChild(); return }
     app.absentmotion.desk.DeskMemory.tune()
@@ -74,7 +75,7 @@ fun main(args: Array<String>) {
     DeskOpen.offer(files)
     DeskOpen.listenForFiles()
     DeskInstance.serve { DeskOpen.offer(it); DeskOpen.raise() }
-    Runtime.getRuntime().addShutdownHook(Thread { DeskOs.stopTools() })
+    Runtime.getRuntime().addShutdownHook(Thread { DeskOs.stopTools(); runCatching { app.absentmotion.pc.mcp.McpLocks.hold(null) } })
     app.absentmotion.Tier.hashCode()
     app.absentmotion.desk.DeskWrap.install()
     application {
@@ -92,6 +93,11 @@ fun main(args: Array<String>) {
         val scope = rememberCoroutineScope()
         remember { desk.quitNow = { scope.launch { app.absentmotion.library.cloud.CloudSync.finish(); app.absentmotion.ui.home.UpdateInstall.rearm(); exitApplication() } } }
         LaunchedEffect(desk.settings.discordStatus) { DiscordPresence.enable(desk.settings.discordStatus) }
+        LaunchedEffect(desk.editor) {
+            val open = desk.editor
+            app.absentmotion.pc.mcp.McpLocks.hold(open?.projectId)
+            app.absentmotion.pc.mcp.McpLive.follow(open, desk.context)
+        }
         LaunchedEffect(desk.settings.dragPastEdge) { app.absentmotion.desk.DeskWrap.edges.on = desk.settings.dragPastEdge && app.absentmotion.platform.PlatformFeatures.dragPastEdge }
         LaunchedEffect(DeskOpen.raised.intValue) { if (DeskOpen.raised.intValue > 0) desk.hidden = false }
         DisposableEffect(Unit) {

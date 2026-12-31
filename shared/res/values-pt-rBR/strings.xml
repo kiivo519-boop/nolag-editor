@@ -2810,6 +2810,9 @@
     <string name="desk_export_no_encoder">Este computador não consegue codificar %1$s em %2$s. Escolha outro codec ou um tamanho menor.</string>
     <string name="desk_gpu_software">Não foi possível usar a placa de vídeo, então o AbsentMotion desenha usando o processador. As pré-visualizações e exportações ficam mais lentas. Atualizar o driver gráfico pode ajudar.</string>
     <string name="desk_use_gpu">Usar a placa de vídeo</string>
+    <string name="desk_mcp_switch">Permitir que apps de IA editem projetos (MCP)</string>
+    <string name="desk_mcp_copy">Copiar configuração</string>
+    <string name="desk_mcp_copied">Copiado</string>
     <string name="desk_engine_blocked">O Windows não conseguiu carregar %1$s, então o AbsentMotion não pode iniciar.\n\n%2$s\n\nO Controle de Aplicativo Inteligente e alguns antivírus bloqueiam aplicativos sem assinatura. Para usar o AbsentMotion, permita a pasta dele no antivírus ou desative o Controle de Aplicativo Inteligente em Segurança do Windows &gt; Controle de aplicativos e do navegador.</string>
     <string name="desk_export_hide">Continuar trabalhando</string>
     <string name="desk_export_hide_note">A exportação continua em segundo plano. Se você fechar a janela, o AbsentMotion pergunta se deve continuar exportando.</string>

@@ -2773,6 +2773,9 @@
     <string name="desk_export_no_encoder">Bu bilgisayar %1$s içeriğini %2$s değerinde kodlayamıyor. Başka bir kodek veya daha küçük bir boyut seçin.</string>
     <string name="desk_gpu_software">Ekran kartı kullanılamadığından AbsentMotion çizimi işlemciyle yapıyor. Önizleme ve dışa aktarma daha yavaş çalışır. Grafik sürücüsünü güncellemek yardımcı olabilir.</string>
     <string name="desk_use_gpu">Ekran kartını kullan</string>
+    <string name="desk_mcp_switch">AI uygulamaları projeleri düzenleyebilsin (MCP)</string>
+    <string name="desk_mcp_copy">Kurulumu kopyala</string>
+    <string name="desk_mcp_copied">Kopyalandı</string>
     <string name="desk_engine_blocked">Windows %1$s dosyasını yükleyemedi, bu yüzden AbsentMotion başlatılamıyor.\n\n%2$s\n\nAkıllı Uygulama Denetimi ve bazı antivirüs programları imzasız uygulamaları engeller. AbsentMotion’ı kullanmak için klasörüne antivirüs programında izin verin veya Windows Güvenliği &gt; Uygulama ve tarayıcı denetimi bölümünden Akıllı Uygulama Denetimi’ni kapatın.</string>
     <string name="desk_export_hide">Çalışmaya devam et</string>
     <string name="desk_export_hide_note">Dışa aktarma arka planda sürer. Pencereyi kapatırsanız AbsentMotion dışa aktarmaya devam edilip edilmeyeceğini sorar.</string>

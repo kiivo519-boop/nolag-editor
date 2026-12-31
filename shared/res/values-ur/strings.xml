@@ -2773,6 +2773,9 @@
     <string name="desk_export_no_encoder">یہ کمپیوٹر %1$s کو %2$s پر انکوڈ نہیں کر سکتا۔ کوئی اور کوڈیک یا چھوٹا سائز منتخب کریں۔</string>
     <string name="desk_gpu_software">گرافکس کارڈ استعمال نہیں ہو سکا، اس لیے AbsentMotion پروسیسر سے تصویر بناتا ہے۔ پری ویو اور ایکسپورٹ سست ہوں گے۔ گرافکس ڈرائیور اپ ڈیٹ کرنے سے مدد مل سکتی ہے۔</string>
     <string name="desk_use_gpu">گرافکس کارڈ استعمال کریں</string>
+    <string name="desk_mcp_switch">‏AI ایپس کو پروجیکٹ ایڈٹ کرنے دیں (MCP)</string>
+    <string name="desk_mcp_copy">سیٹ اپ کاپی کریں</string>
+    <string name="desk_mcp_copied">کاپی ہو گیا</string>
     <string name="desk_engine_blocked">‏Windows %1$s لوڈ نہیں کر سکا، اس لیے AbsentMotion شروع نہیں ہو سکتا۔\n\n%2$s\n\nاسمارٹ ایپ کنٹرول اور کچھ اینٹی وائرس پروگرام بغیر دستخط والی ایپس کو بلاک کرتے ہیں۔ AbsentMotion استعمال کرنے کے لیے اینٹی وائرس میں اس کے فولڈر کی اجازت دیں، یا Windows سیکیورٹی &gt; ایپ اور براؤزر کنٹرول میں اسمارٹ ایپ کنٹرول بند کریں۔</string>
     <string name="desk_export_hide">کام جاری رکھیں</string>
     <string name="desk_export_hide_note">ایکسپورٹ بیک گراؤنڈ میں چلتا رہتا ہے۔ ونڈو بند کرنے پر AbsentMotion پوچھے گا کہ ایکسپورٹ جاری رکھنا ہے یا نہیں۔</string>

@@ -2736,6 +2736,9 @@
     <string name="desk_export_no_encoder">Komputer ini tidak dapat mengodekan %1$s pada %2$s. Pilih codec lain atau ukuran yang lebih kecil.</string>
     <string name="desk_gpu_software">Kartu grafis tidak dapat digunakan, sehingga AbsentMotion menggambar dengan prosesor. Pratinjau dan ekspor menjadi lebih lambat. Memperbarui driver grafis dapat membantu.</string>
     <string name="desk_use_gpu">Gunakan kartu grafis</string>
+    <string name="desk_mcp_switch">Izinkan app AI mengedit proyek (MCP)</string>
+    <string name="desk_mcp_copy">Salin pengaturan</string>
+    <string name="desk_mcp_copied">Disalin</string>
     <string name="desk_engine_blocked">Windows tidak dapat memuat %1$s, sehingga AbsentMotion tidak bisa dimulai.\n\n%2$s\n\nKontrol Aplikasi Cerdas dan beberapa antivirus memblokir aplikasi yang tidak ditandatangani. Untuk menggunakan AbsentMotion, izinkan foldernya di antivirus atau matikan Kontrol Aplikasi Cerdas di Keamanan Windows &gt; Kontrol aplikasi &amp; browser.</string>
     <string name="desk_export_hide">Lanjut bekerja</string>
     <string name="desk_export_hide_note">Ekspor tetap berjalan di latar belakang. Jika Anda menutup jendela, AbsentMotion akan bertanya apakah ekspor dilanjutkan.</string>

@@ -2736,6 +2736,9 @@
     <string name="desk_export_no_encoder">Máy tính này không thể mã hóa %1$s ở %2$s. Hãy chọn codec khác hoặc kích thước nhỏ hơn.</string>
     <string name="desk_gpu_software">Không thể sử dụng card đồ họa, nên AbsentMotion dùng bộ xử lý để vẽ. Việc xem trước và xuất sẽ chậm hơn. Cập nhật trình điều khiển đồ họa có thể giúp khắc phục.</string>
     <string name="desk_use_gpu">Sử dụng card đồ họa</string>
+    <string name="desk_mcp_switch">Cho ứng dụng AI chỉnh sửa dự án (MCP)</string>
+    <string name="desk_mcp_copy">Sao chép cấu hình</string>
+    <string name="desk_mcp_copied">Đã chép</string>
     <string name="desk_engine_blocked">Windows không thể tải %1$s, nên AbsentMotion không thể khởi động.\n\n%2$s\n\nKiểm soát Ứng dụng Thông minh và một số phần mềm diệt virus chặn các ứng dụng chưa được ký. Để dùng AbsentMotion, hãy cho phép thư mục của ứng dụng trong phần mềm diệt virus hoặc tắt Kiểm soát Ứng dụng Thông minh trong Bảo mật Windows &gt; Kiểm soát ứng dụng và trình duyệt.</string>
     <string name="desk_export_hide">Tiếp tục làm việc</string>
     <string name="desk_export_hide_note">Quá trình xuất vẫn chạy nền. Nếu bạn đóng cửa sổ, AbsentMotion sẽ hỏi có tiếp tục xuất hay không.</string>

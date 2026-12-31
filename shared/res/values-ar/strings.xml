@@ -2921,6 +2921,9 @@
     <string name="desk_export_no_encoder">لا يستطيع هذا الكمبيوتر ترميز %1$s عند %2$s. اختر برنامج ترميز آخر أو حجمًا أصغر.</string>
     <string name="desk_gpu_software">تعذر استخدام بطاقة الرسومات، لذا يستخدم AbsentMotion المعالج للرسم. تصبح المعاينات وعمليات التصدير أبطأ. قد يساعد تحديث برنامج تشغيل الرسومات.</string>
     <string name="desk_use_gpu">استخدام بطاقة الرسومات</string>
+    <string name="desk_mcp_switch">السماح لتطبيقات AI بتعديل المشاريع (MCP)</string>
+    <string name="desk_mcp_copy">نسخ الإعداد</string>
+    <string name="desk_mcp_copied">تم النسخ</string>
     <string name="desk_engine_blocked">تعذّر على Windows تحميل %1$s، لذا لا يمكن تشغيل AbsentMotion.\n\n%2$s\n\nيحظر التحكم الذكي في التطبيقات وبعض برامج مكافحة الفيروسات التطبيقات غير الموقّعة. لاستخدام AbsentMotion، اسمح بمجلده في برنامج مكافحة الفيروسات أو أوقف التحكم الذكي في التطبيقات من أمان Windows &gt; التحكم في التطبيقات والمستعرض.</string>
     <string name="desk_export_hide">متابعة العمل</string>
     <string name="desk_export_hide_note">يستمر التصدير في الخلفية. إذا أغلقت النافذة، يسألك AbsentMotion هل تريد متابعة التصدير.</string>

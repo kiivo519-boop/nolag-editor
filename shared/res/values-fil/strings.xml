@@ -2773,6 +2773,9 @@
     <string name="desk_export_no_encoder">Hindi ma-encode ng computer na ito ang %1$s sa %2$s. Pumili ng ibang codec o mas maliit na laki.</string>
     <string name="desk_gpu_software">Hindi magamit ang graphics card, kaya ang processor ang ginagamit ng AbsentMotion sa pagguhit. Mas mabagal ang mga preview at pag-export. Maaaring makatulong ang pag-update ng graphics driver.</string>
     <string name="desk_use_gpu">Gamitin ang graphics card</string>
+    <string name="desk_mcp_switch">Payagan ang AI app na mag-edit ng proyekto (MCP)</string>
+    <string name="desk_mcp_copy">Kopyahin ang setup</string>
+    <string name="desk_mcp_copied">Nakopya</string>
     <string name="desk_engine_blocked">Hindi ma-load ng Windows ang %1$s, kaya hindi makapagsimula ang AbsentMotion.\n\n%2$s\n\nHinaharangan ng Smart App Control at ng ilang antivirus ang mga app na walang signature. Para magamit ang AbsentMotion, payagan ang folder nito sa antivirus o i-off ang Smart App Control sa Windows Security &gt; App &amp; browser control.</string>
     <string name="desk_export_hide">Magpatuloy sa pagtatrabaho</string>
     <string name="desk_export_hide_note">Magpapatuloy ang export sa background. Kapag isinara mo ang window, itatanong ng AbsentMotion kung ipagpapatuloy ang pag-export.</string>

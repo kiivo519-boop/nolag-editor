@@ -2736,6 +2736,9 @@
     <string name="desk_export_no_encoder">이 컴퓨터에서 %1$s을(를) %2$s로 인코딩할 수 없습니다. 다른 코덱이나 더 작은 크기를 선택하세요.</string>
     <string name="desk_gpu_software">그래픽 카드를 사용할 수 없어 AbsentMotion이 프로세서로 화면을 그립니다. 미리보기와 내보내기 속도가 느려집니다. 그래픽 드라이버를 업데이트하면 도움이 될 수 있습니다.</string>
     <string name="desk_use_gpu">그래픽 카드 사용</string>
+    <string name="desk_mcp_switch">AI 앱의 프로젝트 편집 허용 (MCP)</string>
+    <string name="desk_mcp_copy">설정 복사</string>
+    <string name="desk_mcp_copied">복사됨</string>
     <string name="desk_engine_blocked">Windows가 %1$s 파일을 불러오지 못해 AbsentMotion을 시작할 수 없습니다.\n\n%2$s\n\n스마트 앱 컨트롤과 일부 백신 프로그램은 서명되지 않은 앱을 차단합니다. AbsentMotion을 사용하려면 백신 프로그램에서 폴더를 허용하거나 Windows 보안 &gt; 앱 및 브라우저 컨트롤에서 스마트 앱 컨트롤을 끄세요.</string>
     <string name="desk_export_hide">작업 계속하기</string>
     <string name="desk_export_hide_note">백그라운드에서 내보내기가 계속됩니다. 창을 닫으면 AbsentMotion에서 내보내기를 계속할지 묻습니다.</string>
