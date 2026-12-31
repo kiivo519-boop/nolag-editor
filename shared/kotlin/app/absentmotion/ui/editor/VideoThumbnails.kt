@@ -40,6 +40,8 @@ private val thumbnails = BoundedCache<FrameKey, ImageBitmap>(256)
 private val versions = MutableStateFlow(SourceVersions())
 private val uriLocks = Array(16) { Mutex() }
 private val grabSlots = kotlinx.coroutines.sync.Semaphore(2)
+private const val SLOW_TILE_NS = 150_000_000L
+@Volatile private var slowTiles = false
 
 private suspend inline fun <T> withStripLock(uri: String, crossinline block: suspend () -> T): T {
     val mutex = uriLocks[Math.floorMod(uri.hashCode(), uriLocks.size)]
@@ -125,7 +127,7 @@ private suspend fun thumbnailsAt(context: Context, uri: String, version: String,
         tiles.withIndex().mapNotNull { (i, tile) ->
             val (projectTime, timeUs) = tile
             coroutineContext.ensureActive()
-            while (VideoProxies.paused) {
+            while (VideoProxies.paused || VideoProxies.behind || slowTiles && VideoProxies.playing) {
                 retriever?.release()
                 retriever = null
                 delay(250)
@@ -133,7 +135,10 @@ private suspend fun thumbnailsAt(context: Context, uri: String, version: String,
             val time = pts.ptsAt(timeUs)
             val key = FrameKey(uri, version, timeUs)
             val picture = try {
-                thumbnails[key] ?: (retriever ?: openGrabber(context, Uri.parse(openableUri(source))).also { retriever = it }).tileFrame(time, tileReach(tiles, i), 160, 96)?.asImageBitmap()?.also { thumbnails[key] = it }
+                thumbnails[key] ?: (retriever ?: openGrabber(context, Uri.parse(openableUri(source))).also { retriever = it }).let { reader ->
+                    val began = System.nanoTime()
+                    reader.tileFrame(time, tileReach(tiles, i), 160, 96).also { slowTiles = System.nanoTime() - began > SLOW_TILE_NS }?.asImageBitmap()?.also { thumbnails[key] = it }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

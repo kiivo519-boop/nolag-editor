@@ -89,6 +89,26 @@ class ProxyWorkflowTest {
         assertTrue("finished in the order $done", done.indexOf(uris[2]) < done.indexOf(uris[1]))
     }
 
+    @Test fun otherWorkStepsAsideWhenPlaybackFreezes() = runBlocking {
+        fun play(vararg onTime: Boolean): List<Boolean> {
+            VideoProxies.playing = true
+            val behind = onTime.map { VideoProxies.showed(it); Thread.sleep(60); VideoProxies.behind }
+            VideoProxies.playing = false
+            assertFalse(VideoProxies.behind)
+            return behind
+        }
+        assertEquals(listOf(false, false, false, false), play(true, false, true, false))
+        assertEquals(listOf(false, false, true, true), play(false, false, false, true))
+        assertEquals(listOf(true, true), play(true, true))
+        assertEquals(listOf(false), play(true))
+        VideoProxies.showed(false)
+        assertTrue("a jump waits for its picture", VideoProxies.behind)
+        VideoProxies.showed(true)
+        assertTrue("the next jump may follow at once", VideoProxies.behind)
+        Thread.sleep(520)
+        assertFalse(VideoProxies.behind)
+    }
+
     @Test fun aProxyWaitsWhileThePreviewPlays() = runBlocking {
         val uri = clip("played.mp4", "white", "640x360", 1).toURI().toString()
         VideoProxies.playing = true
@@ -100,6 +120,17 @@ class ProxyWorkflowTest {
         } finally { VideoProxies.playing = false }
         settle(uri)
         assertTrue(VideoProxies.has(context, uri))
+    }
+
+    @Test fun aProxyIsMadeWhilePlaybackHangs() = runBlocking {
+        val uri = clip("hanging.mp4", "gray", "640x360", 1).toURI().toString()
+        VideoProxies.playing = true
+        try {
+            VideoProxies.create(context, uri)
+            VideoProxies.showed(false)
+            withTimeout(60_000) { while (!VideoProxies.has(context, uri)) { delay(20); VideoProxies.showed(false) } }
+        } finally { VideoProxies.playing = false }
+        settle(uri)
     }
 
     @Test fun theOriginalRestsWhileItsPreviewCopyIsShown() {

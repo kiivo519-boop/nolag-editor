@@ -778,6 +778,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             val sceneChanged = scene?.node !== renderedScene
             val exact = mediaScene?.let { videos?.previewReady(it, v.timeMs, playing) } != false
             if (!sceneChanged && !exact && mediaScene?.let { videos?.previewShown(it, v.timeMs, playing) } == false) return pauseWatch()
+            app.absentmotion.media.VideoProxies.showed(exact)
             if (target != 0L) {
                 val native = engine()
                 if (watchPaused) {

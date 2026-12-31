@@ -113,6 +113,9 @@ object VideoProxies {
     const val LIMIT = "proxyLimitGb"
     val LIMITS_GB = listOf(1, 2, 5, 10, 20)
     private const val LIMIT_GB = 2
+    private const val LATE_NS = 100_000_000L
+    private const val STUCK_NS = 1_000_000_000L
+    private const val MISSED_NS = 500_000_000L
     private val scope = CoroutineScope(SupervisorJob() + Executors.newSingleThreadExecutor { Thread(it, "am-proxy").apply { priority = Thread.MIN_PRIORITY } }.asCoroutineDispatcher())
     private val files = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val stateLock = Any()
@@ -145,6 +148,28 @@ object VideoProxies {
     val revision: StateFlow<Int> = made.asStateFlow()
     val settings: StateFlow<Int> = changes.asStateFlow()
     @Volatile var playing = false
+        set(value) {
+            if (field && !value) late = lateNow
+            field = value
+            lateNow = false
+            lateSince = 0L
+        }
+    @Volatile private var late = false
+    @Volatile private var lateNow = false
+    @Volatile private var lateSince = 0L
+    @Volatile private var missedAt = 0L
+
+    /** The preview waits for its videos, so nothing else may read them now. */
+    internal val behind: Boolean get() = if (playing) late || lateNow else missedAt.let { it != 0L && System.nanoTime() - it < MISSED_NS }
+
+    private val stuck: Boolean get() = PlatformFeatures.desktopAi && lateSince.let { it != 0L && System.nanoTime() - it > STUCK_NS }
+
+    internal fun showed(onTime: Boolean) {
+        if (!onTime && !playing) missedAt = System.nanoTime()
+        if (onTime || !playing) lateSince = 0L
+        else if (lateSince == 0L) lateSince = System.nanoTime()
+        else if (System.nanoTime() - lateSince > LATE_NS) lateNow = true
+    }
 
     /** Heavy preview frames are being drawn; making copies waits for them as it does for playing. */
     @Volatile internal var preparing = false
@@ -333,7 +358,7 @@ object VideoProxies {
 
     private fun waitWhilePlaying(cancelled: () -> Boolean): Boolean {
         var waited = false
-        while ((playing || preparing) && !cancelled()) {
+        while ((playing && !stuck || preparing) && !cancelled()) {
             waited = true
             Thread.sleep(50)
         }

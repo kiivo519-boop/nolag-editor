@@ -656,11 +656,18 @@ class EngineThread(private val background: Int, private val context: Context? = 
                 }
             }
         }
-        if (!exact && playing) for (sample in scene.videoSamples(timeMs, true, warm = true)) {
-            val layer = sample.layer
-            val uri = layer.node["fillVideo"] ?: continue
-            val source = source(uri) as? NativeVideoSource ?: continue
-            if (trails.none { it.first.layer.id == layer.id }) engine().showVideoLayer(uri, layer.id, source, layer.videoTimeUs(sample.timeMs.toInt(), sample.scene).coerceAtLeast(0), false, WARM_VIDEO)
+        if (!exact && playing) {
+            val asked = trails.mapTo(HashSet()) { it.first.layer.id }
+            for (cuts in 1..2) {
+                var ready = true
+                for (sample in scene.videoSamples(timeMs, true, warm = true, cuts = cuts)) {
+                    val layer = sample.layer
+                    val uri = layer.node["fillVideo"] ?: continue
+                    val source = source(uri) as? NativeVideoSource ?: continue
+                    if (asked.add(layer.id) && engine().showVideoLayer(uri, layer.id, source, layer.videoTimeUs(sample.timeMs.toInt(), sample.scene).coerceAtLeast(0), false, WARM_VIDEO) == 0) ready = false
+                }
+                if (!ready) break
+            }
         }
         for ((track, at, localMs) in trails) if (track.layer.id !in stale && !syncTrail(track, at, localMs, exact, ::source)) current = false
         if (!exact) {
@@ -718,6 +725,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
                     mediaScope.launch { delay(SHARP_AFTER_MS + 5); requestRender() }
                 }
                 val synced = syncVideo(mediaScene, v.timeMs, exact = false, preview = !sharp)
+                VideoProxies.showed(synced)
                 if (playing) {
                     app.absentmotion.editor.PlayTrace.videos.add((System.nanoTime() - now) / 1e6)
                     if (!synced) app.absentmotion.editor.PlayTrace.late++
