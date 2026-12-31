@@ -131,7 +131,7 @@ class FrameStore(val first: Int, val budget: Long, private val file: java.io.Fil
     val last: Int get() = synchronized(this) { records.lastKeyOrNull() ?: first - 1 }
     val onDisk: Boolean get() = disk != null
 
-    init { if (reopen && lasting && disk != null) runCatching { load(disk) } }
+    init { if (reopen && lasting) disk?.let { runCatching { load(it) } } }
 
     private fun load(from: java.io.RandomAccessFile) {
         val length = from.length()
