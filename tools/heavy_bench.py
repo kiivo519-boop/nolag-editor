@@ -18,6 +18,7 @@ STACKS = {
     "aura": ["liveoutline", "fireaura"],
     "looks": ["deepglow", "autoshake", "ascii"],
     "clean": [],
+    "cuts": [],  # no effects at all, only a clip cut into thirty pieces
     "user": ["deepglow", "autoshake"],
     "many": ["deepglow", "autoshake", "ascii", "blobtrack", "blobtrack", "liveoutline", "fireaura"],
     "heavy": ["autoshake", "glow", "directionalblur", "chromaticzoomblur", "turbulentdisplace", "rgbsplit"],
@@ -42,6 +43,11 @@ def added(name):
 def scene(stack, name, size, fps=30):
     effects = "".join(added(e) for e in STACKS[stack])
     layer = video_layer(0, name, *size).replace("</shape>", effects + "</shape>").replace("480,270", "1080,1920").replace(perf_bench.DEVICE_DIR, DEVICE_DIR)
+    if stack == "cuts":
+        piece = SECONDS * 1000 // 30
+        layer = "".join('''<shape id="%d" startTime="%d" endTime="%d" fillType="media" fillVideo="file://%s/%s" inTime="%d" outTime="%d" mediaFillMode="fill" s=".rect">
+<transform><location value="540,960,0"/></transform><property name="size" type="vec2" value="1080,1920"/></shape>''' % (
+            k + 1, k * piece, (k + 1) * piece - 1, DEVICE_DIR, name, k * 1933 % 5500, k * 1933 % 5500 + piece) for k in range(30))
     media = '<media uri="file://%s/%s" type="video/mp4" width="%d" height="%d" duration="%d" fps="30"/>' % (DEVICE_DIR, name, *size, SECONDS * 1000000)
     return ('<scene title="%s" width="1080" height="1920" fps="%d" totalTime="%d" bgcolor="#ff000000">%s%s</scene>' % (stack, fps, SECONDS * 1000, media, layer))
 
