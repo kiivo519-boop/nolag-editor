@@ -39,15 +39,15 @@ class Client:
                     raise RuntimeError(message["error"])
                 return message["result"]
 
-    def call(self, name, **arguments):
+    def call(self, tool, /, **arguments):
         began = time.time()
-        result = self.ask("tools/call", {"name": name, "arguments": arguments})
+        result = self.ask("tools/call", {"name": tool, "arguments": arguments})
         text = [c["text"] for c in result["content"] if c["type"] == "text"]
-        print("  %s %.0f ms: %s%s" % (name, (time.time() - began) * 1000, "REFUSED " if result["isError"] else "", (text or [""])[0][:220]), flush=True)
+        print("  %s %.0f ms: %s%s" % (tool, (time.time() - began) * 1000, "REFUSED " if result["isError"] else "", (text or [""])[0][:220]), flush=True)
         return result
 
-    def data(self, name, **arguments):
-        result = self.call(name, **arguments)
+    def data(self, tool, /, **arguments):
+        result = self.call(tool, **arguments)
         assert not result["isError"], result
         return json.loads(result["content"][0]["text"])
 

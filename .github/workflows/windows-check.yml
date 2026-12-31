@@ -148,6 +148,7 @@ jobs:
           call npm install -g --silent @anthropic-ai/claude-code @openai/codex
           powershell -Command "$f=\"$env:APPDATA\SoftMotion\prefs\settings.properties\"; (Get-Content $f) -replace 'mcpEnabled=false','mcpEnabled=true' | Set-Content $f -Encoding ascii"
           call claude mcp add --scope user --transport stdio soft-motion -- "%LOCALAPPDATA%\Programs\SoftMotion\SoftMotion.exe" --mcp
+          python -c "import json,os,pathlib; f=pathlib.Path.home()/'.claude.json'; d=json.loads(f.read_text('utf-8')); [d.setdefault('projects',{}).setdefault(k,{}).update(hasTrustDialogAccepted=True) for k in (os.getcwd(), os.getcwd().replace(chr(92),'/'))]; f.write_text(json.dumps(d),'utf-8')"
           call claude mcp list
           call claude mcp get soft-motion
           call codex mcp add soft-motion -- "%LOCALAPPDATA%\Programs\SoftMotion\SoftMotion.exe" --mcp
