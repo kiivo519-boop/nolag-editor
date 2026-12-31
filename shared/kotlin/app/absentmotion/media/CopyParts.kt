@@ -85,6 +85,7 @@ internal object CopyParts {
 
     /** Puts the parts into one file without coding them again. False when they cannot stand in one track; they are then used as they are. */
     fun join(context: Context, parts: List<LightPart>, out: File, cancelled: () -> Boolean): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 28) return false
         var muxer: MediaMuxer? = null
         var track = -1
         var first: MediaFormat? = null
@@ -100,10 +101,12 @@ internal object CopyParts {
                     val known = first
                     if (known == null) {
                         first = format.value
-                        muxer = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-                        format.value.intOr(MediaFormat.KEY_ROTATION, 0).let { if (it != 0) muxer!!.setOrientationHint(it) }
-                        track = muxer.addTrack(format.value)
-                        muxer.start()
+                        val opened = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                        muxer = opened
+                        val turn = format.value.intOr(MediaFormat.KEY_ROTATION, 0)
+                        if (turn != 0) opened.setOrientationHint(turn)
+                        track = opened.addTrack(format.value)
+                        opened.start()
                     } else if (listOf("csd-0", "csd-1").any { bytes(known, it) != bytes(format.value, it) }) return false
                     while (true) {
                         if (cancelled()) return false
@@ -114,7 +117,7 @@ internal object CopyParts {
                         if (read < 0) break
                         val key = extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
                         info.set(0, read, part.startUs + extractor.sampleTime, if (key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
-                        muxer!!.writeSampleData(track, buffer, info)
+                        muxer?.writeSampleData(track, buffer, info)
                         extractor.advance()
                     }
                 } finally { extractor.release() }
